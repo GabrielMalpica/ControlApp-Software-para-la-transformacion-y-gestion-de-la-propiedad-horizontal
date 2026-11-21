@@ -97,6 +97,11 @@ class PlanEsperanzaActivo {
   final DateTime fechaInicio;
   final DateTime? fechaFin;
   final bool completado;
+  final String? faseClave;
+  final int? mesObjetivo;
+  final DateTime? fechaProgramada;
+  final bool disponible;
+  final String? estado;
   final List<DiagnosticoAreaModel> diagnosticos;
 
   const PlanEsperanzaActivo({
@@ -106,6 +111,11 @@ class PlanEsperanzaActivo {
     this.fechaFin,
     required this.completado,
     required this.diagnosticos,
+    this.faseClave,
+    this.mesObjetivo,
+    this.fechaProgramada,
+    this.disponible = true,
+    this.estado,
   });
 
   factory PlanEsperanzaActivo.fromJson(Map<String, dynamic> json) {
@@ -117,8 +127,76 @@ class PlanEsperanzaActivo {
           ? DateTime.tryParse(json['fechaFin'].toString())
           : null,
       completado: json['completado'] as bool? ?? false,
+      faseClave: json['faseClave']?.toString() ?? json['clave']?.toString(),
+      mesObjetivo: json['mesObjetivo'] as int?,
+      fechaProgramada: json['fechaProgramada'] != null
+          ? DateTime.tryParse(json['fechaProgramada'].toString())
+          : null,
+      disponible: json['disponible'] as bool? ?? true,
+      estado: json['estado']?.toString(),
       diagnosticos: (json['diagnosticos'] as List<dynamic>? ?? [])
           .map((d) => DiagnosticoAreaModel.fromJson(d as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+class PlanEsperanzaCiclo {
+  final int id;
+  final DateTime fechaInicio;
+  final DateTime fechaFin;
+  final List<PlanEsperanzaActivo> fases;
+
+  const PlanEsperanzaCiclo({
+    required this.id,
+    required this.fechaInicio,
+    required this.fechaFin,
+    required this.fases,
+  });
+
+  factory PlanEsperanzaCiclo.fromJson(Map<String, dynamic> json) {
+    return PlanEsperanzaCiclo(
+      id: json['id'] as int? ?? 0,
+      fechaInicio: DateTime.parse(json['fechaInicio']?.toString() ?? ''),
+      fechaFin: DateTime.parse(json['fechaFin']?.toString() ?? ''),
+      fases: (json['fases'] as List<dynamic>? ?? [])
+          .map(
+            (fase) =>
+                PlanEsperanzaActivo.fromJson(fase as Map<String, dynamic>),
+          )
+          .toList(),
+    );
+  }
+}
+
+class PlanEsperanzaCronologia {
+  final String conjuntoId;
+  final String conjuntoNombre;
+  final DateTime fechaInicioContrato;
+  final DateTime fechaFinContrato;
+  final List<PlanEsperanzaCiclo> ciclos;
+
+  const PlanEsperanzaCronologia({
+    required this.conjuntoId,
+    required this.conjuntoNombre,
+    required this.fechaInicioContrato,
+    required this.fechaFinContrato,
+    required this.ciclos,
+  });
+
+  factory PlanEsperanzaCronologia.fromJson(Map<String, dynamic> json) {
+    return PlanEsperanzaCronologia(
+      conjuntoId: json['conjuntoId']?.toString() ?? '',
+      conjuntoNombre: json['conjuntoNombre']?.toString() ?? '',
+      fechaInicioContrato: DateTime.parse(
+        json['fechaInicioContrato'].toString(),
+      ),
+      fechaFinContrato: DateTime.parse(json['fechaFinContrato'].toString()),
+      ciclos: (json['ciclos'] as List<dynamic>? ?? [])
+          .map(
+            (ciclo) =>
+                PlanEsperanzaCiclo.fromJson(ciclo as Map<String, dynamic>),
+          )
           .toList(),
     );
   }
@@ -355,6 +433,76 @@ class InformeResponse {
       completado: json['completado'] as bool? ?? false,
       ubicaciones: (json['ubicaciones'] as List<dynamic>? ?? [])
           .map((u) => UbicacionInforme.fromJson(u as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+class FaseInformePlanEsperanza {
+  final String? clave;
+  final int? mesObjetivo;
+  final DateTime? fechaProgramada;
+  final bool completado;
+  final int totalAreas;
+  final int areasEvaluadas;
+  final List<AreaInforme> areas;
+
+  const FaseInformePlanEsperanza({
+    required this.clave,
+    required this.mesObjetivo,
+    required this.fechaProgramada,
+    required this.completado,
+    required this.totalAreas,
+    required this.areasEvaluadas,
+    required this.areas,
+  });
+
+  factory FaseInformePlanEsperanza.fromJson(Map<String, dynamic> json) {
+    return FaseInformePlanEsperanza(
+      clave: json['clave']?.toString(),
+      mesObjetivo: json['mesObjetivo'] as int?,
+      fechaProgramada: json['fechaProgramada'] != null
+          ? DateTime.tryParse(json['fechaProgramada'].toString())
+          : null,
+      completado: json['completado'] as bool? ?? false,
+      totalAreas: json['totalAreas'] as int? ?? 0,
+      areasEvaluadas: json['areasEvaluadas'] as int? ?? 0,
+      areas: (json['diagnosticos'] as List<dynamic>? ?? [])
+          .map((area) => AreaInforme.fromJson(area as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+class InformeFasesPlanEsperanza {
+  final int cicloId;
+  final String conjuntoNombre;
+  final String conjuntoNit;
+  final DateTime fechaInicio;
+  final DateTime fechaFin;
+  final List<FaseInformePlanEsperanza> fases;
+
+  const InformeFasesPlanEsperanza({
+    required this.cicloId,
+    required this.conjuntoNombre,
+    required this.conjuntoNit,
+    required this.fechaInicio,
+    required this.fechaFin,
+    required this.fases,
+  });
+
+  factory InformeFasesPlanEsperanza.fromJson(Map<String, dynamic> json) {
+    return InformeFasesPlanEsperanza(
+      cicloId: json['cicloId'] as int? ?? 0,
+      conjuntoNombre: json['conjuntoNombre']?.toString() ?? '',
+      conjuntoNit: json['conjuntoNit']?.toString() ?? '',
+      fechaInicio: DateTime.parse(json['fechaInicio'].toString()),
+      fechaFin: DateTime.parse(json['fechaFin'].toString()),
+      fases: (json['fases'] as List<dynamic>? ?? [])
+          .map(
+            (fase) =>
+                FaseInformePlanEsperanza.fromJson(fase as Map<String, dynamic>),
+          )
           .toList(),
     );
   }

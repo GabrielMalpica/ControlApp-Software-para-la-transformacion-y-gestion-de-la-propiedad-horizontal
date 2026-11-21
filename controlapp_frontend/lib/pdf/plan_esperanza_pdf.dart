@@ -52,6 +52,63 @@ Future<Uint8List> buildPlanEsperanzaInformePdf(InformeResponse informe) async {
   return doc.save();
 }
 
+Future<Uint8List> buildPlanEsperanzaCicloPdf(
+  InformeFasesPlanEsperanza informe,
+) async {
+  final fontRegular = pw.Font.ttf(
+    await rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
+  );
+  final fontBold = pw.Font.ttf(
+    await rootBundle.load('assets/fonts/Roboto-Bold.ttf'),
+  );
+  final logoImage = pw.MemoryImage(await _loadPlanEsperanzaLogoBytes());
+  final evidenceImageByRaw = await _preloadEvidenceImages(
+    informe.fases
+        .expand((fase) => fase.areas)
+        .map((area) => area.urlFoto)
+        .whereType<String>(),
+  );
+  final doc = pw.Document();
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4.landscape,
+      margin: const pw.EdgeInsets.all(20),
+      theme: pw.ThemeData.withFont(base: fontRegular, bold: fontBold),
+      header: (_) => _header(
+        title: 'Informe Plan Esperanza · progreso del ciclo',
+        detallePrincipal: informe.conjuntoNombre,
+        detalleSecundario: 'NIT: ${informe.conjuntoNit}',
+        detalleTerciario:
+            'Ciclo: ${_formatDate(informe.fechaInicio)} – ${_formatDate(informe.fechaFin)}',
+        logoImage: logoImage,
+      ),
+      build: (_) => [
+        for (final fase in informe.fases) ...[
+          _sectionTitle(_nombreFase(fase.clave)),
+          pw.Text(
+            '${fase.mesObjetivo != null ? 'Mes ${fase.mesObjetivo} · ' : ''}${fase.areasEvaluadas}/${fase.totalAreas} áreas evaluadas · ${fase.completado ? 'Completada' : 'Pendiente'}',
+            style: const pw.TextStyle(fontSize: 9),
+          ),
+          pw.SizedBox(height: 5),
+          _buildInformeTable(fase.areas, evidenceImageByRaw),
+          pw.SizedBox(height: 12),
+        ],
+      ],
+    ),
+  );
+  return doc.save();
+}
+
+String _nombreFase(String? clave) => switch (clave) {
+  'DIAGNOSTICO' => 'Diagnóstico',
+  'RECUPERACION' => 'Recuperación',
+  'CONTROL' => 'Control',
+  'PREVENCION' => 'Prevención',
+  'CIERRE_RENOVACION' => 'Cierre para renovación',
+  'INFORME_ANUAL' => 'Informe anual',
+  _ => 'Fase',
+};
+
 Future<Uint8List> buildPlanEsperanzaHistoricoPdf(
   HistoricoResponse historico, {
   required String conjuntoNombre,

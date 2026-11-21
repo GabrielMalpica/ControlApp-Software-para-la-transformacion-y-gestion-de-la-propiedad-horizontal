@@ -8,7 +8,6 @@ import 'package:flutter_application_1/pdf/pdf_actions.dart';
 import 'package:flutter_application_1/pdf/plan_esperanza_pdf.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/app_feedback.dart';
-import 'package:flutter_application_1/service/permission_service.dart';
 import 'package:flutter_application_1/service/theme.dart';
 import 'package:flutter_application_1/utils/evidence_utils.dart';
 import 'package:flutter_application_1/utils/pickers/camera_capture_bridge.dart';
@@ -33,18 +32,18 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
   final PlanEsperanzaApi _api = PlanEsperanzaApi();
   late TabController _tabController;
 
-  bool get _canConfigure =>
-      PermissionService.instance.can('plan_esperanza.configurar');
-
   bool _loadingPlan = true;
   bool _saving = false;
   String? _error;
 
   PlanEsperanzaActivo? _planActivo;
-  PlanEsperanzaConfig? _config;
+  PlanEsperanzaCronologia? _cronologia;
+  PlanEsperanzaCiclo? _cicloActivo;
   HistoricoResponse? _historico;
   List<PlanResumen> _allPlanes = [];
   final Set<int> _selectedHistoricoPlanIds = {};
+  int _desdeFase = 1;
+  int _hastaFase = 6;
 
   final Map<int, double> _editValoraciones = {};
   final Map<int, String> _editObservaciones = {};
@@ -71,11 +70,27 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
       _error = null;
     });
     try {
-      final config = await _api.obtenerConfig(widget.nit);
-      final planActivo = await _api.obtenerPlanActivo(widget.nit);
+      final cronologia = await _api.obtenerCronologia(widget.nit);
+      final hoy = DateTime.now();
+      final ciclosIniciados = cronologia.ciclos
+          .where((ciclo) => !ciclo.fechaInicio.isAfter(hoy))
+          .toList();
+      final cicloActivo = cronologia.ciclos.isEmpty
+          ? null
+          : ciclosIniciados.isNotEmpty
+          ? ciclosIniciados.first
+          : cronologia.ciclos.first;
+      final fasesDisponibles =
+          cicloActivo?.fases.where((f) => f.disponible).toList() ?? [];
+      PlanEsperanzaActivo? planActivo;
+      for (final fase in fasesDisponibles) {
+        planActivo = fase;
+        if (!fase.completado) break;
+      }
       if (!mounted) return;
       setState(() {
-        _config = config;
+        _cronologia = cronologia;
+        _cicloActivo = cicloActivo;
         _planActivo = planActivo;
         _allPlanes = [];
         _historico = null;
@@ -89,6 +104,83 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
         _loadingPlan = false;
       });
     }
+  }
+
+  Future<void> _seleccionarFase(PlanEsperanzaActivo fase) async {
+    if (!fase.disponible) {
+      AppFeedback.showError(
+        context,
+        message: 'Esta fase todavía no se ha habilitado.',
+      );
+      return;
+    }
+    if (fase.id == _planActivo?.id || !await _confirmarCambioDeFase()) return;
+    setState(() {
+      _planActivo = fase;
+      _editValoraciones.clear();
+      _editObservaciones.clear();
+      _editChecklist.clear();
+      _editFotos.clear();
+    });
+  }
+
+  Future<bool> _confirmarCambioDeFase() async {
+    final hayCambios =
+        _editValoraciones.isNotEmpty ||
+        _editObservaciones.isNotEmpty ||
+        _editChecklist.isNotEmpty ||
+        _editFotos.isNotEmpty;
+    if (!hayCambios) return true;
+    final opcion = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hay avances sin guardar'),
+        content: const Text(
+          'Guarda los cambios de esta fase antes de abrir otra, o descártalos.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'cancelar'),
+            child: const Text('Seguir aquí'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'descartar'),
+            child: const Text('Descartar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'guardar'),
+            child: const Text('Guardar y cambiar'),
+          ),
+        ],
+      ),
+    );
+    if (opcion == 'descartar') {
+      _editValoraciones.clear();
+      _editObservaciones.clear();
+      _editChecklist.clear();
+      _editFotos.clear();
+      return true;
+    }
+    if (opcion != 'guardar') return false;
+    await _guardarAvances();
+    return _editValoraciones.isEmpty &&
+        _editObservaciones.isEmpty &&
+        _editChecklist.isEmpty &&
+        _editFotos.isEmpty;
+  }
+
+  Future<void> _seleccionarCiclo(int cicloId) async {
+    if (!await _confirmarCambioDeFase()) return;
+    final nuevoCiclo = _cronologia!.ciclos.firstWhere(
+      (item) => item.id == cicloId,
+    );
+    final disponibles = nuevoCiclo.fases
+        .where((fase) => fase.disponible)
+        .toList();
+    setState(() {
+      _cicloActivo = nuevoCiclo;
+      _planActivo = disponibles.isEmpty ? null : disponibles.last;
+    });
   }
 
   Future<InformeResponse?> _loadInforme(int planId) async {
@@ -164,68 +256,19 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
     }
   }
 
-  Future<void> _iniciarPlan() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            Icon(Icons.health_and_safety, color: AppTheme.primary, size: 28),
-            const SizedBox(width: 10),
-            const Text('Iniciar Plan Esperanza'),
-          ],
-        ),
-        content: const Text(
-          'Se iniciará un nuevo Plan Esperanza con todas las áreas '
-          'finales del conjunto. ¿Desea continuar?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.primary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text('Iniciar'),
-          ),
-        ],
-      ),
-    );
-    if (confirm != true) return;
-
-    setState(() => _saving = true);
-    try {
-      final plan = await _api.iniciarPlan(widget.nit);
-      if (!mounted) return;
-      _editValoraciones.clear();
-      _editObservaciones.clear();
-      _editChecklist.clear();
-      _editFotos.clear();
-      setState(() {
-        _planActivo = plan;
-        _historico = null;
-        _saving = false;
-      });
-      _tabController.animateTo(0);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      AppFeedback.showError(
-        context,
-        message: AppError.messageOf(e, fallback: 'No se pudo iniciar el plan.'),
-      );
-    }
-  }
-
   Future<void> _finalizarPlan() async {
     if (_planActivo == null) return;
+    final pendientes = _planActivo!.diagnosticos
+        .where((diagnostico) => !_diagnosticoTieneContenido(diagnostico))
+        .length;
+    if (pendientes > 0) {
+      AppFeedback.showError(
+        context,
+        message:
+            'Faltan $pendientes área(s) por evaluar. Guarda los avances y vuelve cuando completes la fase.',
+      );
+      return;
+    }
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -238,8 +281,7 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
           ],
         ),
         content: const Text(
-          'Se guardaran las calificaciones, observaciones y fotos pendientes. '
-          'Luego ya no podra editar los diagnosticos.',
+          'Se guardarán las calificaciones, observaciones y fotos pendientes y la fase quedará marcada como completada. ¿Continuar?',
         ),
         actions: [
           TextButton(
@@ -281,87 +323,27 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
     }
   }
 
-  Future<void> _reiniciarPlan() async {
-    final check = await _api.verificarZonasNuevas(widget.nit);
-    if (!mounted) return;
-
-    final opcion = await showDialog<String>(
-      context: context,
-      builder: (ctx) {
-        final mensaje = check.hayZonasNuevas
-            ? 'Se han agregado ${check.zonasActuales - check.zonasExistentes} '
-                  'zona(s) nueva(s). ¿Que desea hacer con las evidencias actuales?'
-            : '¿Que desea hacer con las evidencias actuales?';
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.refresh, color: Colors.orange, size: 28),
-              const SizedBox(width: 10),
-              const Text('Reiniciar Plan'),
-            ],
-          ),
-          content: Text(mensaje),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, 'cancel'),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, 'mantener'),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.primary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text('Mantener evidencias'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.orange,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: () => Navigator.pop(ctx, 'nuevas'),
-              child: const Text('Tomar nuevas'),
-            ),
-          ],
-        );
-      },
-    );
-    if (opcion == null || opcion == 'cancel') return;
-
+  Future<void> _guardarAvances() async {
+    if (_planActivo == null || _saving) return;
     setState(() => _saving = true);
     try {
-      final plan = await _api.reiniciarPlan(
-        widget.nit,
-        mantenerEvidencias: opcion == 'mantener',
-      );
+      await _guardarCambiosPendientes();
       if (!mounted) return;
-      _editValoraciones.clear();
-      _editObservaciones.clear();
-      _editChecklist.clear();
-      _editFotos.clear();
-      setState(() {
-        _planActivo = plan;
-        _historico = null;
-        _saving = false;
-      });
-      _tabController.animateTo(0);
+      AppFeedback.showInfo(
+        context,
+        message: 'Avances guardados. La fase queda abierta para continuar.',
+      );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _saving = false);
       AppFeedback.showError(
         context,
         message: AppError.messageOf(
           e,
-          fallback: 'No se pudo reiniciar el plan.',
+          fallback: 'No se pudieron guardar los avances.',
         ),
       );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -407,6 +389,11 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
         fechaFin: plan.fechaFin,
         completado: plan.completado,
         diagnosticos: updatedDiagnosticos,
+        faseClave: plan.faseClave,
+        mesObjetivo: plan.mesObjetivo,
+        fechaProgramada: plan.fechaProgramada,
+        disponible: plan.disponible,
+        estado: plan.estado,
       );
     });
   }
@@ -516,92 +503,6 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
     setState(() => _editChecklist[diag.id] = actuales);
   }
 
-  Future<void> _showConfigDialog() async {
-    if (!_canConfigure) return;
-    final controller = TextEditingController(
-      text: (_config?.intervaloMeses ?? 3).toString(),
-    );
-    final result = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            Icon(Icons.settings, color: AppTheme.primary, size: 28),
-            const SizedBox(width: 10),
-            const Text('Configuración'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Cada cuantos meses se debe realizar el Plan Esperanza?',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Meses',
-                suffixText: 'meses',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                filled: true,
-                fillColor: AppTheme.surfaceSoft,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final v = int.tryParse(controller.text);
-              if (v == null || v < 1 || v > 60) {
-                AppFeedback.showError(
-                  ctx,
-                  message: 'Ingrese un valor entre 1 y 60.',
-                );
-                return;
-              }
-              Navigator.pop(ctx, v);
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.primary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-
-    if (result != null && mounted) {
-      try {
-        final config = await _api.actualizarConfig(widget.nit, result);
-        if (!mounted) return;
-        setState(() => _config = config);
-      } catch (e) {
-        if (!mounted) return;
-        AppFeedback.showError(
-          context,
-          message: AppError.messageOf(
-            e,
-            fallback: 'No se pudo actualizar la configuración.',
-          ),
-        );
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -617,14 +518,6 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
         backgroundColor: AppTheme.primary,
         foregroundColor: Colors.white,
         elevation: 0,
-        actions: [
-          if (_canConfigure)
-            IconButton(
-              icon: const Icon(Icons.settings, color: Colors.white70),
-              tooltip: 'Configurar periodicidad',
-              onPressed: _showConfigDialog,
-            ),
-        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(56),
           child: Container(
@@ -641,7 +534,7 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
               ),
               unselectedLabelStyle: const TextStyle(fontSize: 13),
               tabs: const [
-                Tab(icon: Icon(Icons.edit_note, size: 22), text: 'Diagnostico'),
+                Tab(icon: Icon(Icons.timeline, size: 22), text: 'Cronología'),
                 Tab(icon: Icon(Icons.description, size: 22), text: 'Informe'),
                 Tab(icon: Icon(Icons.history, size: 22), text: 'Historico'),
               ],
@@ -687,21 +580,36 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
           : TabBarView(
               controller: _tabController,
               children: [
-                _buildDiagnosticoTab(),
+                _buildCronologiaTab(),
                 _buildInformeTab(),
                 _buildHistoricoTab(),
               ],
             ),
-      floatingActionButton: _planActivo != null && !_planActivo!.completado
-          ? FloatingActionButton.extended(
-              onPressed: _saving ? null : _finalizarPlan,
-              icon: const Icon(Icons.check_circle),
-              label: const Text('Finalizar Plan'),
-              backgroundColor: AppTheme.green,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
+      floatingActionButton: _planActivo != null && _planActivo!.disponible
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                FloatingActionButton.extended(
+                  heroTag: 'guardar-avances-plan-esperanza',
+                  onPressed: _saving ? null : _guardarAvances,
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Guardar avances'),
+                  backgroundColor: AppTheme.primary,
+                  foregroundColor: Colors.white,
+                ),
+                if (!_planActivo!.completado) ...[
+                  const SizedBox(height: 10),
+                  FloatingActionButton.extended(
+                    heroTag: 'finalizar-fase-plan-esperanza',
+                    onPressed: _saving ? null : _finalizarPlan,
+                    icon: const Icon(Icons.check_circle),
+                    label: const Text('Finalizar fase'),
+                    backgroundColor: AppTheme.green,
+                    foregroundColor: Colors.white,
+                  ),
+                ],
+              ],
             )
           : null,
     );
@@ -711,7 +619,261 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
   // TAB: DIAGNÓSTICO
   // ──────────────────────────────────────────────
 
-  Widget _buildDiagnosticoTab() {
+  Widget _buildCronologiaTab() {
+    return Column(
+      children: [
+        _buildFasesTimeline(),
+        Expanded(child: _buildDiagnosticoBody()),
+      ],
+    );
+  }
+
+  Widget _buildFasesTimeline() {
+    final ciclo = _cicloActivo;
+    if (ciclo == null) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Text(
+          'La cronología aparecerá cuando el conjunto tenga fechas de contrato vigentes.',
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+    final fases = ciclo.fases;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.green.shade100),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Ciclo contractual',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+              ),
+              DropdownButton<int>(
+                value: ciclo.id,
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                style: TextStyle(
+                  color: AppTheme.text,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+                items: [
+                  for (final item in _cronologia!.ciclos)
+                    DropdownMenuItem(
+                      value: item.id,
+                      child: Text(
+                        '${_formatDate(item.fechaInicio)} – ${_formatDate(item.fechaFin)}',
+                      ),
+                    ),
+                ],
+                onChanged: (id) {
+                  if (id == null) return;
+                  _seleccionarCiclo(id);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final ancho = constraints.maxWidth < 930
+                  ? 930.0
+                  : constraints.maxWidth;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: ancho,
+                  height: 86,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: ancho / fases.length / 2,
+                        right: ancho / fases.length / 2,
+                        top: 20,
+                        child: Container(
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppTheme.green,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var index = 0; index < fases.length; index++)
+                            Expanded(
+                              child: _hitoCronologia(
+                                fases[index],
+                                index,
+                                selected: _planActivo?.id == fases[index].id,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _hitoCronologia(
+    PlanEsperanzaActivo fase,
+    int index, {
+    required bool selected,
+  }) {
+    final color = fase.completado
+        ? AppTheme.green
+        : fase.disponible
+        ? AppTheme.primary
+        : Colors.blueGrey.shade400;
+    final estado = fase.completado
+        ? 'Completada'
+        : fase.disponible
+        ? (fase.estado == 'ATRASADA'
+              ? 'Pendiente · atrasada'
+              : fase.estado == 'EN_PROGRESO'
+              ? 'En progreso'
+              : 'Disponible')
+        : 'Bloqueada';
+    return Semantics(
+      button: fase.disponible,
+      selected: selected,
+      label:
+          '${_nombreFase(fase.faseClave)}, mes ${fase.mesObjetivo ?? index + 1}, ${_formatDate(fase.fechaProgramada)}. $estado',
+      child: Tooltip(
+        message: estado,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: fase.disponible ? () => _seleccionarFase(fase) : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: BoxDecoration(
+              color: selected
+                  ? color.withValues(alpha: .07)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  'MES ${fase.mesObjetivo ?? index + 1}',
+                  style: TextStyle(
+                    color: AppTheme.green,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: fase.completado
+                        ? color
+                        : fase.disponible
+                        ? const Color(0xFFFFD94A)
+                        : Colors.blueGrey.shade300,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: color.withValues(alpha: .2),
+                        blurRadius: 4,
+                      ),
+                    ],
+                  ),
+                  child: fase.completado
+                      ? const Icon(Icons.check, size: 9, color: Colors.white)
+                      : !fase.disponible
+                      ? const Icon(Icons.lock, size: 8, color: Colors.white)
+                      : null,
+                ),
+                const SizedBox(height: 2),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.green,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    _formatMes(fase.fechaProgramada),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 8,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  _nombreFase(fase.faseClave).toUpperCase(),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 9,
+                    height: 1.05,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatMes(DateTime? fecha) {
+    if (fecha == null) return 'Fecha pendiente';
+    const meses = [
+      'ENE',
+      'FEB',
+      'MAR',
+      'ABR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AGO',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DIC',
+    ];
+    return '${meses[fecha.month - 1]} ${fecha.year}';
+  }
+
+  Widget _buildDiagnosticoBody() {
     if (_planActivo == null) {
       return Center(
         child: Padding(
@@ -719,21 +881,10 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: AppTheme.primary.withValues(alpha: 0.08),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.health_and_safety,
-                  size: 64,
-                  color: AppTheme.primary.withValues(alpha: 0.4),
-                ),
-              ),
+              Icon(Icons.event_available, size: 56, color: AppTheme.primary),
               const SizedBox(height: 24),
               const Text(
-                'No hay un Plan Esperanza activo',
+                'Aún no hay una fase disponible',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -742,32 +893,9 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
               ),
               const SizedBox(height: 8),
               Text(
-                'Inicie uno nuevo para comenzar los diagnosticos '
-                'de todas las áreas del conjunto.',
+                'Las fases se habilitan según el calendario del contrato. Puede consultar los hitos futuros en la cronología.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
-              ),
-              const SizedBox(height: 32),
-              FilledButton.icon(
-                onPressed: _saving ? null : _iniciarPlan,
-                icon: const Icon(Icons.play_arrow, size: 22),
-                label: Text(
-                  _saving ? 'Iniciando...' : 'Empezar Plan Esperanza',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 16,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
               ),
             ],
           ),
@@ -775,64 +903,30 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
       );
     }
 
-    if (_planActivo!.completado) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: AppTheme.green.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.check_circle,
-                size: 64,
-                color: AppTheme.green,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Plan completado',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _planActivo!.fechaFin != null
-                  ? 'Finalizado el ${_formatDate(_planActivo!.fechaFin)}'
-                  : '',
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _iniciarPlan,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Iniciar nuevo plan'),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.green,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
     final diagnosticos = _planActivo!.diagnosticos;
     final agrupado = _agruparDiagnosticos(diagnosticos);
     final totalGuardados = diagnosticos
-        .where((d) => d.valoracion != null)
+        .where(_diagnosticoTieneContenido)
         .length;
 
     return Column(
       children: [
-        _InfoBar(
-          fechaInicio: _planActivo!.fechaInicio,
-          totalAreas: diagnosticos.length,
-          completadas: totalGuardados,
-          onReiniciar: _reiniciarPlan,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${_nombreFase(_planActivo!.faseClave)} · ${_formatDate(_planActivo!.fechaProgramada ?? _planActivo!.fechaInicio)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              Text('$totalGuardados/${diagnosticos.length} áreas'),
+            ],
+          ),
         ),
         Expanded(
           child: diagnosticos.isEmpty
@@ -899,16 +993,24 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
   ) {
     return subzonas.values.fold(
       0,
-      (s, l) => s + l.where((d) => d.valoracion != null).length,
+      (s, l) => s + l.where(_diagnosticoTieneContenido).length,
     );
   }
+
+  bool _diagnosticoTieneContenido(DiagnosticoAreaModel diagnostico) =>
+      diagnostico.valoracion != null ||
+      (diagnostico.observaciones?.trim().isNotEmpty ?? false) ||
+      diagnostico.urlFoto != null ||
+      diagnostico.checklist.isNotEmpty;
 
   // ──────────────────────────────────────────────
   // TAB: INFORME
   // ──────────────────────────────────────────────
 
   Widget _buildInformeTab() {
-    if (_allPlanes.isEmpty && !_loadingPlan) {
+    if (_allPlanes.isEmpty &&
+        _cronologia?.ciclos.isNotEmpty != true &&
+        !_loadingPlan) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -921,7 +1023,7 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
             ),
             const SizedBox(height: 8),
             Text(
-              'Inicie un Plan Esperanza para ver informes.',
+              'La cronología se genera con las fechas del contrato del conjunto.',
               style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
             ),
           ],
@@ -929,24 +1031,145 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
       );
     }
 
-    if (_allPlanes.isEmpty) {
+    if (_allPlanes.isEmpty && _cronologia?.ciclos.isEmpty != false) {
       return const SkeletonList();
     }
 
-    return ListView.separated(
+    return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
-      itemCount: _allPlanes.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final plan = _allPlanes[index];
-        final color = plan.completado ? AppTheme.green : Colors.orange;
-        return _PlanInformeTile(
-          plan: plan,
-          color: color,
-          onTap: () => _abrirInforme(plan),
-        );
+      children: [
+        if (_cicloActivo != null) ...[
+          Card(
+            color: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Informe de progreso del ciclo',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_formatDate(_cicloActivo!.fechaInicio)} – ${_formatDate(_cicloActivo!.fechaFin)} · incluye fases pendientes',
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _selectorFase(
+                          'Desde',
+                          _desdeFase,
+                          (v) => setState(() => _desdeFase = v),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _selectorFase(
+                          'Hasta',
+                          _hastaFase,
+                          (v) => setState(() => _hastaFase = v),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _saving || _desdeFase > _hastaFase
+                          ? null
+                          : _generarInformeFases,
+                      icon: const Icon(Icons.picture_as_pdf),
+                      label: Text(
+                        _desdeFase == 1 && _hastaFase == 6
+                            ? 'Generar informe anual'
+                            : 'Generar informe del rango',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (_allPlanes.isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 8, 4, 10),
+            child: Text(
+              'Informes históricos anteriores',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final plan in _allPlanes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _PlanInformeTile(
+                plan: plan,
+                color: plan.completado ? AppTheme.green : Colors.orange,
+                onTap: () => _abrirInforme(plan),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _selectorFase(
+    String etiqueta,
+    int valor,
+    ValueChanged<int> onChanged,
+  ) {
+    return DropdownButtonFormField<int>(
+      initialValue: valor,
+      decoration: InputDecoration(
+        labelText: etiqueta,
+        border: const OutlineInputBorder(),
+      ),
+      items: [
+        for (var i = 1; i <= 6; i++)
+          DropdownMenuItem(
+            value: i,
+            child: Text(_nombreFase(_cicloActivo!.fases[i - 1].faseClave)),
+          ),
+      ],
+      onChanged: (value) {
+        if (value != null) onChanged(value);
       },
     );
+  }
+
+  Future<void> _generarInformeFases() async {
+    final ciclo = _cicloActivo;
+    if (ciclo == null) return;
+    setState(() => _saving = true);
+    try {
+      final informe = await _api.obtenerInformeFases(
+        widget.nit,
+        ciclo.id,
+        desde: _desdeFase,
+        hasta: _hastaFase,
+      );
+      final bytes = await buildPlanEsperanzaCicloPdf(informe);
+      final conjunto = _safeFileSegment(informe.conjuntoNombre);
+      await openOrDownloadPdf(
+        bytes,
+        'plan_esperanza_${conjunto.isEmpty ? 'conjunto' : conjunto}_${_fileDate(informe.fechaInicio)}_fases_${_desdeFase}_$_hastaFase.pdf',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppFeedback.showError(
+        context,
+        message: AppError.messageOf(
+          e,
+          fallback: 'No se pudo generar el informe.',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _abrirInforme(PlanResumen plan) async {
@@ -1086,6 +1309,16 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
         '${dt.month.toString().padLeft(2, '0')}/'
         '${dt.year}';
   }
+
+  static String _nombreFase(String? clave) => switch (clave) {
+    'DIAGNOSTICO' => 'Diagnóstico',
+    'RECUPERACION' => 'Recuperación',
+    'CONTROL' => 'Control',
+    'PREVENCION' => 'Prevención',
+    'CIERRE_RENOVACION' => 'Cierre para renovación',
+    'INFORME_ANUAL' => 'Informe anual',
+    _ => 'Fase del Plan Esperanza',
+  };
 
   static String _fileDate(DateTime dt) {
     return '${dt.year}${dt.month.toString().padLeft(2, '0')}'
@@ -1429,96 +1662,6 @@ class _HistoricoDetalle extends StatelessWidget {
   }
 }
 
-class _InfoBar extends StatelessWidget {
-  final DateTime fechaInicio;
-  final int totalAreas;
-  final int completadas;
-  final VoidCallback onReiniciar;
-
-  const _InfoBar({
-    required this.fechaInicio,
-    required this.totalAreas,
-    required this.completadas,
-    required this.onReiniciar,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final progreso = totalAreas > 0 ? completadas / totalAreas : 0.0;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.calendar_today,
-                      size: 14,
-                      color: Colors.grey.shade600,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _PlanEsperanzaPageState._formatDate(fechaInicio),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.grey.shade700,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Icon(
-                      Icons.check_circle_outline,
-                      size: 14,
-                      color: AppTheme.green,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$completadas/$totalAreas',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.green,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: progreso,
-                    backgroundColor: Colors.grey.shade200,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      completadas == totalAreas && totalAreas > 0
-                          ? AppTheme.green
-                          : AppTheme.primary,
-                    ),
-                    minHeight: 4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton.icon(
-            onPressed: onReiniciar,
-            icon: const Icon(Icons.refresh, size: 18),
-            label: const Text('Reiniciar', style: TextStyle(fontSize: 13)),
-            style: TextButton.styleFrom(foregroundColor: Colors.orange),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _UbicacionHeader extends StatelessWidget {
   final String nombre;
   final int total;
@@ -1849,7 +1992,7 @@ class _DiagnosticoCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Se guardara al finalizar el plan.',
+                      'Guarda tus avances para continuar luego o finaliza la fase cuando termines.',
                       style: TextStyle(
                         fontSize: 12,
                         color: Colors.grey.shade600,

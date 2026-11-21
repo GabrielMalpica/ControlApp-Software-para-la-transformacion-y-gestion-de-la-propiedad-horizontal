@@ -15,6 +15,48 @@ class PlanEsperanzaApi {
 
   String get _base => '${AppConstants.baseUrl}/plan-esperanza';
 
+  Future<PlanEsperanzaCronologia> obtenerCronologia(String nit) async {
+    final resp = await _client.get('$_base/conjuntos/$nit/cronologia');
+    if (resp.statusCode != 200) {
+      throw Exception(
+        AppError.fromResponseBody(
+          resp.body,
+          fallback: 'No se pudo cargar la cronología del contrato.',
+        ),
+      );
+    }
+    return PlanEsperanzaCronologia.fromJson(
+      jsonDecode(resp.body) as Map<String, dynamic>,
+    );
+  }
+
+  Future<InformeFasesPlanEsperanza> obtenerInformeFases(
+    String nit,
+    int cicloId, {
+    int? desde,
+    int? hasta,
+  }) async {
+    final query = <String, String>{
+      if (desde != null) 'desde': '$desde',
+      if (hasta != null) 'hasta': '$hasta',
+    };
+    final uri = Uri.parse(
+      '$_base/conjuntos/$nit/ciclos/$cicloId/informe',
+    ).replace(queryParameters: query.isEmpty ? null : query);
+    final resp = await _client.get(uri.toString());
+    if (resp.statusCode != 200) {
+      throw Exception(
+        AppError.fromResponseBody(
+          resp.body,
+          fallback: 'No se pudo generar el informe de fases.',
+        ),
+      );
+    }
+    return InformeFasesPlanEsperanza.fromJson(
+      jsonDecode(resp.body) as Map<String, dynamic>,
+    );
+  }
+
   Future<Map<String, String>> _authHeaders({bool json = true}) async {
     final token = await _session.getToken();
     final headers = <String, String>{'Accept': 'application/json'};
