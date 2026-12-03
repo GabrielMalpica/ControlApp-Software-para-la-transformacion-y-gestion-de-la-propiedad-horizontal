@@ -176,9 +176,23 @@ class _TablaPlanillaSliverState extends State<TablaPlanillaSliver> {
 
   /* -------------------------------- vista ------------------------------- */
 
+  /// Sin la columna del expediente si el servidor no la mandó.
+  bool get _conExpediente => hayColumnaExpediente(widget.filas);
+
+  bool _disponible(String clave) =>
+      clave != claveColumnaExpediente || _conExpediente;
+
+  List<ColumnaPlanilla> get _visibles {
+    final vis = [
+      for (final c in _config.visibles)
+        if (_disponible(c.clave)) c,
+    ];
+    return vis.isEmpty ? [columnasPlanilla.first] : vis;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final visibles = _config.visibles;
+    final visibles = _visibles;
     final grupos = agruparPlanilla(widget.filas, _config.agrupacion);
     final agrupada = _config.agrupacion != AgrupacionPlanilla.ninguna;
     final items = <Object>[
@@ -397,7 +411,8 @@ class _TablaPlanillaSliverState extends State<TablaPlanillaSliver> {
                 ),
               ),
               const Divider(height: 1),
-              for (final clave in _config.orden) _opcionColumna(clave),
+              for (final clave in _config.orden)
+                if (_disponible(clave)) _opcionColumna(clave),
             ],
           ),
         ),
@@ -412,7 +427,8 @@ class _TablaPlanillaSliverState extends State<TablaPlanillaSliver> {
         ),
         icon: const Icon(Icons.view_column_outlined),
         label: Text(
-          'Columnas (${visibles.length} de ${columnasPlanilla.length})',
+          'Columnas (${visibles.length} de '
+          '${columnasPlanilla.where((c) => _disponible(c.clave)).length})',
         ),
       ),
     );
@@ -422,7 +438,7 @@ class _TablaPlanillaSliverState extends State<TablaPlanillaSliver> {
     final columna = columnaPlanilla(clave);
     if (columna == null) return const SizedBox.shrink();
     final visible = _config.esVisible(clave);
-    final vis = _config.visibles.map((c) => c.clave).toList();
+    final vis = _visibles.map((c) => c.clave).toList();
     final i = vis.indexOf(clave);
     return InkWell(
       onTap: () => _cambiar(_config.alternar(clave)),
@@ -446,14 +462,14 @@ class _TablaPlanillaSliverState extends State<TablaPlanillaSliver> {
             IconButton(
               tooltip: 'Mover ${columna.titulo} a la izquierda',
               onPressed: visible && i > 0
-                  ? () => _cambiar(_config.moverUnPaso(clave, -1))
+                  ? () => _cambiar(_config.mover(clave, vis[i - 1]))
                   : null,
               icon: const Icon(Icons.arrow_upward_rounded),
             ),
             IconButton(
               tooltip: 'Mover ${columna.titulo} a la derecha',
               onPressed: visible && i >= 0 && i < vis.length - 1
-                  ? () => _cambiar(_config.moverUnPaso(clave, 1))
+                  ? () => _cambiar(_config.mover(clave, vis[i + 1]))
                   : null,
               icon: const Icon(Icons.arrow_downward_rounded),
             ),

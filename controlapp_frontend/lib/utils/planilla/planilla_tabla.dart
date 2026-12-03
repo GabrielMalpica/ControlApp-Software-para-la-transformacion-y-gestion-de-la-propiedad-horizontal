@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import 'package:flutter_application_1/model/expediente_laboral_model.dart';
 import 'package:flutter_application_1/model/planilla_usuario_model.dart';
 import 'package:flutter_application_1/utils/enums/hoja_vida_etiquetas.dart';
 import 'package:flutter_application_1/utils/planilla/vacaciones_planilla.dart';
@@ -261,12 +262,40 @@ final List<ColumnaPlanilla> columnasPlanilla = [
     valor: (u, _) => _siNo(u.examenIngreso),
   ),
   ColumnaPlanilla(
+    clave: claveColumnaExpediente,
+    titulo: 'Expediente laboral',
+    ancho: 300,
+    valor: (u, _) => textoExpedientePlanilla(u),
+  ),
+  ColumnaPlanilla(
     clave: 'observaciones',
     titulo: 'Observaciones',
     ancho: 260,
     valor: (u, _) => u.observaciones ?? '',
   ),
 ];
+
+/// La columna del expediente laboral solo se muestra si el servidor la mandó
+/// (quien consulta tiene `expedientes.ver`).
+const String claveColumnaExpediente = 'expediente';
+
+/// `Completo · 11 de 11 obligatorios`, `Incompleto · 8 de 11 obligatorios ·
+/// 1 vencido`; `No aplica` para roles sin expediente (administrador) y `—`
+/// para quien tiene expediente pero quien consulta no puede verlo (un rol
+/// superior).
+String textoExpedientePlanilla(PlanillaUsuario u) {
+  if (!u.expedienteVisible) return '';
+  final r = u.expediente;
+  if (r == null) {
+    return etiquetasRolExpediente.containsKey(u.rol) ? '—' : 'No aplica';
+  }
+  return '${r.etiqueta} · ${r.texto}';
+}
+
+/// Columnas que la tabla puede mostrar con estas filas: sin la del
+/// expediente si ninguna fila la trae.
+bool hayColumnaExpediente(List<PlanillaUsuario> filas) =>
+    filas.any((u) => u.expedienteVisible);
 
 final Map<String, ColumnaPlanilla> _columnasPorClave = {
   for (final c in columnasPlanilla) c.clave: c,

@@ -664,7 +664,6 @@ class _EvidenciaActualTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final candidates = evidenceUrlCandidates(url);
-    final isImg = isLikelyImageEvidence(url);
 
     return Stack(
       children: [
@@ -681,23 +680,18 @@ class _EvidenciaActualTile extends StatelessWidget {
             onTap: candidates.isEmpty
                 ? null
                 : () => mostrarEvidenciaPreview(context, candidates),
-            child: isImg
-                ? EvidenceImage(
-                    urls: candidates,
-                    fit: BoxFit.cover,
-                    fallback: Center(
-                      child: Icon(
-                        Icons.image_not_supported,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  )
-                : Center(
-                    child: Icon(
-                      Icons.insert_drive_file_outlined,
-                      color: Colors.grey.shade700,
-                    ),
-                  ),
+            // Foto o ícono "PDF" según el contenido; al tocar se abre en el
+            // visor (un PDF con sus páginas).
+            child: EvidenceImage(
+              urls: candidates,
+              fit: BoxFit.cover,
+              fallback: Center(
+                child: Icon(
+                  Icons.image_not_supported,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ),
           ),
         ),
         Positioned(top: -6, right: -6, child: _QuitarBadge(onTap: onQuitar)),

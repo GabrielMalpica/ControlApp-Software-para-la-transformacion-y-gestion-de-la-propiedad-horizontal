@@ -6,12 +6,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter_application_1/model/expediente_laboral_model.dart';
 import 'package:flutter_application_1/model/planilla_usuario_model.dart';
 import 'package:flutter_application_1/utils/planilla/planilla_tabla.dart';
 import 'package:flutter_application_1/widgets/planilla/tabla_planilla.dart';
 
 final _hoy = DateTime(2026, 10, 22);
 const _contexto = 'prueba';
+
+/// Las filas de prueba no traen el expediente laboral (como quien no tiene
+/// `expedientes.ver`): esa columna no se ofrece.
+final _disponibles = columnasPlanilla.length - 1;
 
 final _filas = [
   PlanillaUsuario(
@@ -136,9 +141,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text(
-        'Columnas (${columnasPlanilla.length} de ${columnasPlanilla.length})',
-      ),
+      find.text('Columnas ($_disponibles de $_disponibles)'),
       findsOneWidget,
     );
     expect(_titulo('Nombre'), findsOneWidget);
@@ -153,42 +156,86 @@ void main() {
     expect(find.text('Sin fecha de ingreso'), findsOneWidget);
   });
 
-  testWidgets('el menú de columnas oculta una y lo recuerda en el dispositivo', (
+  testWidgets('con expedientes.ver aparece la columna del expediente', (
     tester,
   ) async {
     _pantalla(tester, const Size(1400, 1000));
-    await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.textContaining('Columnas ('));
-    await tester.pumpAndSettle();
-    // El menú se abre debajo del botón.
-    final boton = tester.getBottomLeft(find.textContaining('Columnas ('));
-    final primera = find.widgetWithText(InkWell, 'Nombre');
-    expect(tester.getTopLeft(primera).dy, greaterThan(boton.dy));
-
-    // La lista de columnas es larga: el menú se desplaza por dentro.
-    final opcion = find.widgetWithText(InkWell, 'EPS');
-    await tester.ensureVisible(opcion);
-    await tester.pumpAndSettle();
-    await tester.tap(opcion);
-    await tester.pumpAndSettle();
-    expect(
-      find.text(
-        'Columnas (${columnasPlanilla.length - 1} de ${columnasPlanilla.length})',
+    await tester.pumpWidget(
+      _app(
+        filas: [
+          PlanillaUsuario(
+            cedula: '1001',
+            nombre: 'Ana Gómez',
+            rol: 'operario',
+            expedienteVisible: true,
+            expediente: ResumenExpediente.fromJson(const {
+              'semaforo': 'ROJO',
+              'obligatoriosTotal': 11,
+              'obligatoriosCumplidos': 8,
+              'vencidos': 1,
+            }),
+          ),
+          const PlanillaUsuario(
+            cedula: '7',
+            nombre: 'Doris Paz',
+            rol: 'administrador',
+            expedienteVisible: true,
+          ),
+        ],
       ),
+    );
+    await tester.pumpAndSettle();
+
+    final total = columnasPlanilla.length;
+    expect(find.text('Columnas ($total de $total)'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      _titulo('Expediente laboral'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(_titulo('Expediente laboral'), findsOneWidget);
+    expect(
+      find.text('Incompleto · 8 de 11 obligatorios · 1 vencido'),
       findsOneWidget,
     );
-    expect(_titulo('EPS'), findsNothing);
-    expect((await _guardado())['ocultas'], contains('eps'));
-
-    // Al volver a abrir la pantalla sigue oculta.
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
-    expect(_titulo('EPS'), findsNothing);
-    expect(_titulo('Cédula'), findsOneWidget);
+    expect(find.text('No aplica'), findsWidgets);
   });
+
+  testWidgets(
+    'el menú de columnas oculta una y lo recuerda en el dispositivo',
+    (tester) async {
+      _pantalla(tester, const Size(1400, 1000));
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Columnas ('));
+      await tester.pumpAndSettle();
+      // El menú se abre debajo del botón.
+      final boton = tester.getBottomLeft(find.textContaining('Columnas ('));
+      final primera = find.widgetWithText(InkWell, 'Nombre');
+      expect(tester.getTopLeft(primera).dy, greaterThan(boton.dy));
+
+      // La lista de columnas es larga: el menú se desplaza por dentro.
+      final opcion = find.widgetWithText(InkWell, 'EPS');
+      await tester.ensureVisible(opcion);
+      await tester.pumpAndSettle();
+      await tester.tap(opcion);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Columnas (${_disponibles - 1} de $_disponibles)'),
+        findsOneWidget,
+      );
+      expect(_titulo('EPS'), findsNothing);
+      expect((await _guardado())['ocultas'], contains('eps'));
+
+      // Al volver a abrir la pantalla sigue oculta.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+      expect(_titulo('EPS'), findsNothing);
+      expect(_titulo('Cédula'), findsOneWidget);
+    },
+  );
 
   testWidgets('las flechas del menú mueven la columna', (tester) async {
     SharedPreferences.setMockInitialValues(

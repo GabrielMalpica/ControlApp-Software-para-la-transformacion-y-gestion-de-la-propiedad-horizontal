@@ -793,6 +793,17 @@ class _InventarioPageState extends State<InventarioPage> {
                     visualDensity: VisualDensity.compact,
                     label: Text('Total: ${inv.totalDisponibleTexto}'),
                   ),
+                if (inv.reservado != null)
+                  Tooltip(
+                    message:
+                        'Apartado para tratamientos de piscina autorizados y órdenes de servicio que aún no se aplican.',
+                    child: Chip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                        'Reservado: ${_numTextoLimpio(inv.reservado!)} · libre: ${_numTextoLimpio(inv.libre!)}',
+                      ),
+                    ),
+                  ),
               ],
             ),
             if (acciones.isNotEmpty) ...[

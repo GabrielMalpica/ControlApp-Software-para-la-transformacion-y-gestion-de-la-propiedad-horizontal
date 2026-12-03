@@ -3,6 +3,7 @@ import 'package:sembast/sembast.dart';
 
 import '../../model/asistencia_pendiente_model.dart';
 import '../../model/cierre_tarea_pendiente_model.dart';
+import '../../model/medicion_pendiente_model.dart';
 import 'evidencia_persistencia.dart';
 import 'sembast_factory_provider.dart';
 
@@ -54,6 +55,9 @@ class CierreTareaOfflineStore {
   );
   static final _asistenciasStore = StoreRef<String, Map<String, dynamic>>(
     'asistencias_pendientes',
+  );
+  static final _medicionesStore = StoreRef<String, Map<String, dynamic>>(
+    'mediciones_pendientes',
   );
   static final _cacheStore = StoreRef<String, Map<String, dynamic>>(
     'cache_lecturas',
@@ -139,6 +143,14 @@ class CierreTareaOfflineStore {
         await _asistenciasStore.record(r.key).delete(db);
       }
     }
+    final mediciones = await _medicionesStore.find(db, finder: finder);
+    for (final r in mediciones) {
+      final m = MedicionPendiente.fromJson(r.value);
+      final marcaTiempo = m.sincronizadoEn ?? m.creadoEn;
+      if (marcaTiempo.isBefore(limite)) {
+        await eliminarMedicion(m.clienteMedicionId);
+      }
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -178,12 +190,50 @@ class CierreTareaOfflineStore {
   Future<int> contarSinEnviar({required String usuarioId}) async {
     final cierres = await listarCierres(usuarioId: usuarioId);
     final asistencias = await listarAsistencias(usuarioId: usuarioId);
+    final mediciones = await listarMediciones(usuarioId: usuarioId);
     return cierres
             .where((c) => c.estadoSync != CierreSyncEstado.sincronizado)
             .length +
         asistencias
             .where((a) => a.estadoSync != CierreSyncEstado.sincronizado)
+            .length +
+        mediciones
+            .where((m) => m.estadoSync != CierreSyncEstado.sincronizado)
             .length;
+  }
+
+  // ---------------------------------------------------------------------
+  // Mediciones de piscina
+  // ---------------------------------------------------------------------
+
+  Future<void> guardarMedicion(MedicionPendiente medicion) async {
+    final db = await _database();
+    await _medicionesStore
+        .record(medicion.clienteMedicionId)
+        .put(db, medicion.toJson());
+  }
+
+  Future<void> actualizarMedicion(MedicionPendiente medicion) =>
+      guardarMedicion(medicion);
+
+  /// Borra la medición y sus fotos guardadas en el teléfono.
+  Future<void> eliminarMedicion(String clienteMedicionId) async {
+    final db = await _database();
+    await _medicionesStore.record(clienteMedicionId).delete(db);
+    await EvidenciaPersistencia.eliminar(clienteMedicionId);
+  }
+
+  /// Mediciones guardadas de un usuario, en orden de creación.
+  Future<List<MedicionPendiente>> listarMediciones({
+    required String usuarioId,
+  }) async {
+    final db = await _database();
+    final finder = Finder(
+      filter: Filter.equals('usuarioId', usuarioId),
+      sortOrders: [SortOrder('creadoEn')],
+    );
+    final records = await _medicionesStore.find(db, finder: finder);
+    return records.map((r) => MedicionPendiente.fromJson(r.value)).toList();
   }
 
   // ---------------------------------------------------------------------
@@ -232,4 +282,8 @@ class CierreTareaOfflineStore {
   static String claveTareasOperario(String usuarioId) => 'tareas:$usuarioId';
   static String claveInventarioConjunto(String conjuntoNit) =>
       'inventario:$conjuntoNit';
+  static String clavePiscinasOperario(String usuarioId) =>
+      'piscinas:$usuarioId';
+  static String claveFormularioPiscina(int piscinaId) =>
+      'piscina-formulario:$piscinaId';
 }

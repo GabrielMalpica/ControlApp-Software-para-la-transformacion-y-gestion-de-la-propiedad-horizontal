@@ -180,10 +180,14 @@ List<String> evidenceUrlCandidates(String raw) {
   return out;
 }
 
+/// true solo si el enlace mismo dice que es una imagen (extensión, data:
+/// URI, miniatura de Drive). Un enlace de Drive `/file/d/{id}/view` no dice
+/// qué es: puede ser un PDF. Para mostrar un archivo no se adivina: se usa
+/// `EvidenceImage`/`abrirVisorArchivo`, que deciden por el contenido
+/// (`detectarTipoArchivo`).
 bool isLikelyImageEvidence(String raw) {
   final lower = normalizeEvidenceRaw(raw).toLowerCase();
   if (lower.startsWith('data:image/')) return true;
-  if (extractDriveId(raw) != null) return true;
 
   bool hasImageExt(String value) {
     final clean = value.toLowerCase();

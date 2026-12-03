@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_application_1/model/usuario_model.dart';
 import 'package:flutter_application_1/service/theme.dart';
 import 'package:flutter_application_1/utils/enums/hoja_vida_etiquetas.dart';
+import 'package:flutter_application_1/widgets/expediente/resumen_expediente_card.dart';
 import 'package:flutter_application_1/widgets/password_dialogs.dart';
 import 'package:intl/intl.dart';
 
@@ -281,6 +282,12 @@ class DetalleUsuarioPage extends StatelessWidget {
                 ],
               ],
             ),
+
+            // ───────── EXPEDIENTE LABORAL ─────────
+            // Solo con `expedientes.ver` y para roles internos; se oculta si
+            // el servidor no deja verlo (otra empresa, rol superior).
+            const SizedBox(height: 12),
+            ResumenExpedienteCard(usuarioId: usuario.cedula, rol: usuario.rol),
           ],
         ),
       ),

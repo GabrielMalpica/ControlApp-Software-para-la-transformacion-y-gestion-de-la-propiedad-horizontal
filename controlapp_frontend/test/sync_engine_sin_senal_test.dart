@@ -9,6 +9,7 @@ import 'package:flutter_application_1/model/asistencia_model.dart';
 import 'package:flutter_application_1/model/asistencia_pendiente_model.dart';
 import 'package:flutter_application_1/model/cierre_tarea_pendiente_model.dart';
 import 'package:flutter_application_1/model/evidencia_adjunto_model.dart';
+import 'package:flutter_application_1/model/medicion_pendiente_model.dart';
 import 'package:flutter_application_1/service/offline/cierre_tarea_offline_store.dart';
 import 'package:flutter_application_1/service/offline/tarea_sync_engine.dart';
 import 'package:flutter_application_1/service/session_service.dart';
@@ -59,6 +60,21 @@ class _ServidorFalso implements TransporteSync {
       'conjuntoNombre': 'Conjunto Prueba',
       'registro': {'id': 1, 'conceptoId': 1},
     });
+  }
+
+  @override
+  Future<Map<String, dynamic>> enviarMedicion(
+    MedicionPendiente m,
+    List<EvidenciaAdjunto> fotos,
+  ) async {
+    llamadas.add('medicion:${m.clienteMedicionId}:${fotos.length}');
+    final r = _siguiente('medicion:${m.clienteMedicionId}');
+    if (r != null) throw r;
+    return {
+      'recomendaciones': [
+        'Repita la medición de pH: el resultado fue inválido.',
+      ],
+    };
   }
 
   @override
@@ -289,5 +305,95 @@ void main() {
     final lista = await store.listarAsistencias(usuarioId: uid);
     expect(lista.last.estadoSync, CierreSyncEstado.pendiente);
     expect(lista.last.intentos, 0);
+  });
+
+  group('mediciones de piscina sin señal', () {
+    MedicionPendiente medicion(String id, {int minuto = 0}) =>
+        MedicionPendiente(
+          clienteMedicionId: id,
+          usuarioId: uid,
+          piscinaId: 3,
+          piscinaNombre: 'Piscina adultos',
+          resultados: const [
+            {'parametroId': 1, 'estadoDato': 'MEDIDO', 'valor': 7.4},
+          ],
+          fechaHoraLocal: DateTime(2026, 11, 4, 9, minuto),
+          fechaHoraEstimada: DateTime(2026, 11, 4, 9, minuto, 30),
+          fotos: [
+            EvidenciaPendiente(
+              nombre: 'kit.jpg',
+              bytesBase64: base64Encode([1, 2, 3]),
+            ),
+          ],
+          creadoEn: DateTime(2026, 11, 4, 9, minuto),
+        );
+
+    test(
+      'se envía con sus fotos después de cierres y queda sincronizada',
+      () async {
+        await store.guardarMedicion(medicion('m-1'));
+        await store.guardarCierre(cierre(10));
+
+        final r = await engine.sincronizarAhora();
+
+        expect(servidor.llamadas, ['cierre:10', 'medicion:m-1:1']);
+        expect(r.enviados, 2);
+        final m = (await store.listarMediciones(usuarioId: uid)).single;
+        expect(m.estadoSync, CierreSyncEstado.sincronizado);
+        expect(m.recomendaciones, isNotEmpty);
+        expect(await store.contarSinEnviar(usuarioId: uid), 0);
+      },
+    );
+
+    test(
+      'sin señal queda pendiente con reintento y se envía al volver',
+      () async {
+        await store.guardarMedicion(medicion('m-1'));
+        servidor.respuestas['medicion:m-1'] = [TimeoutException('sin red')];
+
+        await engine.sincronizarAhora();
+        var m = (await store.listarMediciones(usuarioId: uid)).single;
+        expect(m.estadoSync, CierreSyncEstado.pendiente);
+        expect(m.nextAttemptAt, ahora.add(const Duration(seconds: 30)));
+        expect(await store.contarSinEnviar(usuarioId: uid), 1);
+
+        await engine.sincronizarAhora(ignorarEspera: true);
+        m = (await store.listarMediciones(usuarioId: uid)).single;
+        expect(m.estadoSync, CierreSyncEstado.sincronizado);
+      },
+    );
+
+    test(
+      'un rechazo no se reintenta ni se borra solo; el operario decide',
+      () async {
+        await store.guardarMedicion(medicion('m-1'));
+        servidor.respuestas['medicion:m-1'] = [
+          _error(409, 'PISCINA_INACTIVA', 'La piscina está inactiva.'),
+        ];
+
+        final r = await engine.sincronizarAhora();
+        expect(r.rechazados, 1);
+        var m = (await store.listarMediciones(usuarioId: uid)).single;
+        expect(m.estadoSync, CierreSyncEstado.error);
+        expect(m.codigoError, 'PISCINA_INACTIVA');
+        expect(m.ultimoError, 'La piscina está inactiva.');
+
+        // Otra pasada no la vuelve a mandar.
+        servidor.llamadas.clear();
+        await engine.sincronizarAhora(ignorarEspera: true);
+        expect(servidor.llamadas, isEmpty);
+
+        // Reintentar por decisión del operario la envía de nuevo.
+        await engine.reintentarMedicion(
+          usuarioId: uid,
+          clienteMedicionId: 'm-1',
+        );
+        m = (await store.listarMediciones(usuarioId: uid)).single;
+        expect(m.estadoSync, CierreSyncEstado.sincronizado);
+
+        await engine.descartarMedicion('m-1');
+        expect(await store.listarMediciones(usuarioId: uid), isEmpty);
+      },
+    );
   });
 }

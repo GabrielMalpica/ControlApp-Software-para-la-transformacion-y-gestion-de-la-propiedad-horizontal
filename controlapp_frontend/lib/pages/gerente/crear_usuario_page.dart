@@ -14,6 +14,7 @@ import '../../utils/enums/usuario_enums_service.dart';
 
 import 'package:flutter_application_1/service/app_feedback.dart';
 import 'package:flutter_application_1/widgets/skeleton.dart';
+import 'package:flutter_application_1/widgets/expediente/documentos_contratacion.dart';
 import 'package:flutter_application_1/widgets/searchable_select_field.dart';
 import 'package:flutter_application_1/widgets/usuario/hoja_vida_campos.dart';
 
@@ -73,6 +74,11 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
 
   bool _isSaving = false;
 
+  // Documentos de contratación elegidos (se suben después de crear el
+  // usuario; si fallan, el usuario no se deshace).
+  final DocumentosContratacionController _documentos =
+      DocumentosContratacionController();
+
   List<Conjunto> _conjuntos = [];
   bool _cargandoConjuntos = true;
   String? _errorConjuntos;
@@ -102,7 +108,32 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
     _contactoNombreCtrl.dispose();
     _contactoParentescoCtrl.dispose();
     _contactoTelefonoCtrl.dispose();
+    _documentos.dispose();
     super.dispose();
+  }
+
+  void _cargarRequisitos() {
+    _documentos.cargar(
+      rol: rolSeleccionado,
+      funciones: rolSeleccionado == 'operario'
+          ? funcionesSeleccionadas.toList()
+          : const [],
+    );
+  }
+
+  /// Apaga un curso o el examen: el soporte elegido ya no aplica.
+  void _cambiarInterruptor(String campo, bool valor) {
+    setState(() {
+      switch (campo) {
+        case 'cursoSalvamentoAcuatico':
+          cursoSalvamentoAcuatico = valor;
+        case 'cursoAlturas':
+          cursoAlturas = valor;
+        case 'examenIngreso':
+          examenIngreso = valor;
+      }
+    });
+    if (!valor) _documentos.quitarTipo(codigosSoporteOperario[campo]!);
   }
 
   Future<void> _cargarConjuntos() async {
@@ -368,8 +399,26 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
       }
 
       if (!mounted) return;
+      // 3️⃣ Documentos de contratación: el usuario ya existe y NO se deshace
+      // si alguno falla (quedan pendientes en su expediente).
+      var documentosPendientes = 0;
+      if (_documentos.cantidad > 0 &&
+          rolSeleccionado != 'administrador' &&
+          !administradorRecuperado) {
+        try {
+          documentosPendientes = await subirDocumentosDeContratacion(
+            context,
+            usuarioId: usuarioCreado.cedula,
+            controller: _documentos,
+          );
+        } catch (_) {
+          documentosPendientes = _documentos.cantidad;
+        }
+      }
+      if (!mounted) return;
       await _mostrarGuardadoYVolverMenu(
         administradorRecuperado: administradorRecuperado,
+        documentosPendientes: documentosPendientes,
       );
     } catch (e) {
       if (usuarioCreado != null && !administradorRecuperado) {
@@ -395,6 +444,7 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
 
   Future<void> _mostrarGuardadoYVolverMenu({
     bool administradorRecuperado = false,
+    int documentosPendientes = 0,
   }) async {
     if (!mounted) return;
     await showDialog<void>(
@@ -404,6 +454,9 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
         content: Text(
           administradorRecuperado
               ? 'La cuenta existente quedó asignada al conjunto y reemplazó al administrador anterior. Se conservaron sus datos y contraseña.'
+              : documentosPendientes > 0
+              ? 'Usuario creado. $documentosPendientes documento(s) no se subieron: '
+                    'súbelos desde su expediente laboral.'
               : 'Guardado correctamente.',
         ),
         actions: [
@@ -835,6 +888,7 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
                               patronJornada = null;
                             }
                           });
+                          _cargarRequisitos();
                         },
                         decoration: const InputDecoration(
                           labelText: "Rol",
@@ -986,6 +1040,7 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
                                   // elegida antes puede ya no ser compatible.
                                   _vacanteSeleccionadaId = null;
                                 });
+                                _cargarRequisitos();
                               },
                             );
                           }).toList(),
@@ -1004,20 +1059,37 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
                           ),
                           value: cursoSalvamentoAcuatico,
                           onChanged: (v) =>
-                              setState(() => cursoSalvamentoAcuatico = v),
+                              _cambiarInterruptor('cursoSalvamentoAcuatico', v),
                         ),
+                        if (cursoSalvamentoAcuatico)
+                          SoporteInterruptor(
+                            controller: _documentos,
+                            codigo: 'CURSO_SALVAMENTO_ACUATICO',
+                          ),
                         SwitchListTile(
                           title: const Text(
                             "Curso de trabajo en alturas (opcional)",
                           ),
                           value: cursoAlturas,
-                          onChanged: (v) => setState(() => cursoAlturas = v),
+                          onChanged: (v) =>
+                              _cambiarInterruptor('cursoAlturas', v),
                         ),
+                        if (cursoAlturas)
+                          SoporteInterruptor(
+                            controller: _documentos,
+                            codigo: 'CURSO_ALTURAS',
+                          ),
                         SwitchListTile(
                           title: const Text("Examen de ingreso (opcional)"),
                           value: examenIngreso,
-                          onChanged: (v) => setState(() => examenIngreso = v),
+                          onChanged: (v) =>
+                              _cambiarInterruptor('examenIngreso', v),
                         ),
+                        if (examenIngreso)
+                          SoporteInterruptor(
+                            controller: _documentos,
+                            codigo: 'EXAMEN_INGRESO',
+                          ),
                         const SizedBox(height: 8),
                         InkWell(
                           onTap: () => _seleccionarFecha(
@@ -1139,6 +1211,10 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
               ],
 
               const SizedBox(height: 20),
+
+              // ───────── DOCUMENTOS DE CONTRATACIÓN ─────────
+              // Solo con `expedientes.cargar` y para roles con expediente.
+              DocumentosContratacionCard(controller: _documentos),
 
               // ───────── BOTÓN GUARDAR ─────────
               Align(

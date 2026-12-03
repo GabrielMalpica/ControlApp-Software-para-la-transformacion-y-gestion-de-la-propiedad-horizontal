@@ -14,6 +14,8 @@ import 'cronograma_claro_page.dart';
 import 'inventario_resumen_page.dart';
 import 'inventario_activos_page.dart';
 import 'jefe_operaciones/jefe_operaciones_pendientes_page.dart';
+import 'novedades/novedades_page.dart';
+import 'piscinas/mis_piscinas_page.dart';
 import 'plan_esperanza_page.dart';
 import 'reportes_page.dart';
 import 'package:flutter_application_1/service/logout.dart';
@@ -244,6 +246,35 @@ class _OperarioDashboardPageState extends State<OperarioDashboardPage> {
                             MaterialPageRoute(
                               builder: (_) =>
                                   MisActividadesPage(nit: widget.nit),
+                            ),
+                          );
+                        },
+                      ),
+                    if (_can('piscinas.medir'))
+                      _simpleCard(
+                        'Mis piscinas',
+                        Colors.lightBlue,
+                        Icons.pool_outlined,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const MisPiscinasPage(),
+                            ),
+                          );
+                        },
+                      ),
+                    if (_can('novedades.reportar'))
+                      _simpleCard(
+                        'Reportar novedad',
+                        Colors.orange,
+                        Icons.report_problem_outlined,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ReportarNovedadPage(conjuntoId: widget.nit),
                             ),
                           );
                         },

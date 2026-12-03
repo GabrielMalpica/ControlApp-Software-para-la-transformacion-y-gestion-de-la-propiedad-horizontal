@@ -4,6 +4,7 @@ import 'package:flutter_application_1/model/solicitud_web_model.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/app_feedback.dart';
 import 'package:flutter_application_1/service/permission_service.dart';
+import 'package:flutter_application_1/widgets/archivos/visor_archivo.dart';
 import 'package:flutter_application_1/widgets/commerce_clay.dart';
 import 'package:flutter_application_1/widgets/evidencia_gallery.dart';
 import 'package:intl/intl.dart';
@@ -942,7 +943,8 @@ class _Documentos extends StatelessWidget {
           ),
         const SizedBox(height: 10),
         const Text(
-          'Los PDF se abren en Google Drive con la cuenta de la empresa.',
+          'Los documentos se ven aquí mismo; desde el visor se pueden '
+          'descargar.',
           style: TextStyle(color: CommerceClayTokens.muted, fontSize: 12.5),
         ),
       ],
@@ -963,6 +965,11 @@ class _DocumentoTile extends StatelessWidget {
     final Widget vista;
     VoidCallback? onTap;
     String? accion;
+    // Se abre en el visor de la app (por el proxy autenticado), no en Drive.
+    void abrirEnVisor(String url) => abrirVisorArchivo(context, [
+      ArchivoParaVer(urls: <String>[url], nombre: d.nombre ?? d.etiqueta),
+    ], titulo: d.etiqueta);
+
     if (id != null && d.esImagen) {
       final url = SolicitudesWebApi.urlArchivo(id);
       vista = EvidenceImage(
@@ -970,7 +977,7 @@ class _DocumentoTile extends StatelessWidget {
         fit: BoxFit.cover,
         fallback: const Icon(Icons.broken_image_outlined),
       );
-      onTap = () => mostrarEvidenciaPreview(context, <String>[url]);
+      onTap = () => abrirEnVisor(url);
     } else {
       final IconData icono;
       if (d.pendiente) {
@@ -978,8 +985,8 @@ class _DocumentoTile extends StatelessWidget {
         accion = 'Subiendo a Drive…';
       } else if (id != null) {
         icono = Icons.picture_as_pdf_outlined;
-        accion = 'Abrir en Drive';
-        onTap = () => _abrir(context, d.urlDrive!);
+        accion = 'Ver documento';
+        onTap = () => abrirEnVisor(SolicitudesWebApi.urlArchivo(id));
       } else if (d.urlServidor != null) {
         icono = Icons.description_outlined;
         accion = 'Abrir';

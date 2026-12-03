@@ -8,7 +8,8 @@ import '../service/offline/tarea_sync_engine.dart';
 import '../service/session_service.dart';
 import 'cierres_pendientes_sheet.dart';
 
-/// Resumen de lo guardado sin señal (cierres y asistencias) para el panel:
+/// Resumen de lo guardado sin señal (cierres, asistencias y mediciones de
+/// piscina) para el panel:
 ///
 /// - rechazados por el servidor: "N cierres/asistencias no se pudieron
 ///   enviar" con el primer motivo y "Ver" (fotos guardadas y "Descartar");
@@ -51,9 +52,11 @@ class _PendientesEnvioBannerState extends State<PendientesEnvioBanner> {
       final store = CierreTareaOfflineStore.instance;
       final cierres = await store.listarCierres(usuarioId: uid);
       final asistencias = await store.listarAsistencias(usuarioId: uid);
+      final mediciones = await store.listarMediciones(usuarioId: uid);
       final estados = [
         for (final c in cierres) (c.estadoSync, c.ultimoError),
         for (final a in asistencias) (a.estadoSync, a.ultimoError),
+        for (final m in mediciones) (m.estadoSync, m.ultimoError),
       ];
       final rechazos = estados
           .where((e) => e.$1 == CierreSyncEstado.error)
@@ -92,7 +95,7 @@ class _PendientesEnvioBannerState extends State<PendientesEnvioBanner> {
     if (_rechazados == 0 && _pendientes == 0) return const SizedBox.shrink();
     final rechazo = _rechazados > 0;
     final texto = rechazo
-        ? '$_rechazados ${_rechazados == 1 ? 'cierre/asistencia no se pudo enviar' : 'cierres/asistencias no se pudieron enviar'}.'
+        ? '$_rechazados ${_rechazados == 1 ? 'registro guardado no se pudo enviar' : 'registros guardados no se pudieron enviar'}.'
               '${_motivo != null ? ' Motivo: $_motivo' : ''}'
         : '$_pendientes ${_pendientes == 1 ? 'registro guardado' : 'registros guardados'} en el teléfono. Se enviarán solos cuando haya señal.';
     return Padding(

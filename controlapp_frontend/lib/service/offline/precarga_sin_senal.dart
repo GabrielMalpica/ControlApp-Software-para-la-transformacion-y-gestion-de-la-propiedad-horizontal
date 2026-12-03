@@ -2,11 +2,14 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:flutter_application_1/model/auth_models.dart';
 import 'package:flutter_application_1/pages/cronograma/mis_actividades_repo.dart';
+import 'package:flutter_application_1/service/offline/piscinas_sin_senal.dart';
+import 'package:flutter_application_1/service/permission_service.dart';
 
 /// Al abrir la app con señal deja guardado en el teléfono lo que el operario
 /// necesita para trabajar sin ella: su agenda (dos semanas atrás y dos
 /// adelante, como "Mis actividades") y el inventario de cada conjunto de esa
-/// agenda (para registrar insumos al cerrar). Usa ETag: si nada cambió, el
+/// agenda (para registrar insumos al cerrar) y, si mide piscinas, sus
+/// piscinas con el formulario de cada una. Usa ETag: si nada cambió, el
 /// servidor responde 304 y no se descarga de nuevo.
 class PrecargaSinSenal {
   PrecargaSinSenal._();
@@ -40,6 +43,14 @@ class PrecargaSinSenal {
       }
     } catch (_) {
       // Mejor esfuerzo: se intenta de nuevo la próxima vez que abra la app.
+    }
+    // Piscinas: la lista y el formulario de cada una, para medir sin señal.
+    try {
+      if (PermissionService.instance.can('piscinas.medir')) {
+        await PiscinasSinSenal.instance.precargar();
+      }
+    } catch (_) {
+      // Igual que arriba: mejor esfuerzo.
     }
   }
 }

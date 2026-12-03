@@ -14,6 +14,7 @@ import 'package:flutter_application_1/widgets/receipt_confirmation_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_application_1/widgets/skeleton.dart';
+import 'package:flutter_application_1/widgets/archivos/visor_archivo.dart';
 
 const Map<String, String> kMetodoPagoLabel = <String, String>{
   'nequi': 'Nequi',
@@ -1072,10 +1073,14 @@ class _ComprobantePagoCard extends StatelessWidget {
                   child: Text('Comprobante enviado. En revisión.'),
                 ),
                 TextButton(
-                  onPressed: () => launchUrl(
-                    Uri.parse(order.comprobanteUrl!),
-                    mode: LaunchMode.externalApplication,
-                  ),
+                  // El enlace de Drive es privado: se ve por el backend
+                  // (/evidencias), que ya autoriza los comprobantes.
+                  onPressed: () => abrirVisorArchivo(context, [
+                    ArchivoParaVer.evidencia(
+                      order.comprobanteUrl!,
+                      nombre: 'Comprobante de pago',
+                    ),
+                  ], titulo: 'Comprobante de pago'),
                   child: const Text('Ver'),
                 ),
               ],

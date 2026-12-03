@@ -1,3 +1,5 @@
+import 'package:flutter_application_1/model/expediente_laboral_model.dart';
+
 /// Una fila de la planilla de personal (`GET /gerente/usuarios/planilla`):
 /// todos los datos de una persona para la vista de tabla de "Gestión de
 /// usuarios". Las fechas llegan como día puro (`yyyy-MM-dd`).
@@ -44,6 +46,13 @@ class PlanillaUsuario {
   /// programado), ordenados.
   final List<BloqueVacaciones> vacaciones;
 
+  /// Si el servidor mandó la columna del expediente laboral (solo con
+  /// `expedientes.ver`).
+  final bool expedienteVisible;
+
+  /// Resumen del expediente; null para roles sin expediente (administrador).
+  final ResumenExpediente? expediente;
+
   const PlanillaUsuario({
     required this.cedula,
     required this.nombre,
@@ -83,6 +92,8 @@ class PlanillaUsuario {
     this.diaDescanso,
     this.trabajaDomingo,
     this.vacaciones = const [],
+    this.expedienteVisible = false,
+    this.expediente,
   });
 
   /// Conjuntos de la persona: los vinculados y los de sus plazas, sin repetir.
@@ -167,6 +178,8 @@ class PlanillaUsuario {
               .whereType<BloqueVacaciones>()
               .toList()
             ..sort((a, b) => a.desde.compareTo(b.desde)),
+      expedienteVisible: json.containsKey('expediente'),
+      expediente: ResumenExpediente.deJson(json['expediente']),
     );
   }
 }

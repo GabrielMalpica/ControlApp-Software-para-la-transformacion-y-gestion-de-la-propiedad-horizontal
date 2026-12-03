@@ -1,11 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_application_1/model/plan_esperanza_model.dart';
-import 'package:flutter_application_1/service/app_constants.dart';
-import 'package:flutter_application_1/service/session_service.dart';
+import 'package:flutter_application_1/service/archivo_remoto_service.dart';
 import 'package:flutter_application_1/utils/evidence_utils.dart';
+import 'package:flutter_application_1/widgets/archivos/tipo_archivo.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 Future<Uint8List> buildPlanEsperanzaInformePdf(InformeResponse informe) async {
   final fontRegular = pw.Font.ttf(
@@ -264,7 +263,7 @@ pw.Widget _areaLabel(String text) {
 
 pw.Widget _buildInformeTable(
   List<AreaInforme> areas,
-  Map<String, pw.ImageProvider?> evidenceImageByRaw,
+  Map<String, _FotoInforme> evidenceImageByRaw,
 ) {
   return pw.Table(
     border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
@@ -294,7 +293,7 @@ pw.Widget _buildInformeTable(
 
 pw.Widget _buildHistoricoTable(
   List<TimelineEntry> entradas,
-  Map<String, pw.ImageProvider?> evidenceImageByRaw,
+  Map<String, _FotoInforme> evidenceImageByRaw,
 ) {
   return pw.Table(
     border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
@@ -354,8 +353,15 @@ pw.Widget _tableCell(String value, {pw.TextAlign align = pw.TextAlign.left}) {
   );
 }
 
-pw.Widget _imageCell(pw.ImageProvider? image) {
-  if (image == null) return _tableCell('- ', align: pw.TextAlign.center);
+pw.Widget _imageCell(_FotoInforme? foto) {
+  final image = foto?.imagen;
+  if (image == null) {
+    // Un soporte en PDF no se puede pintar como foto: se avisa que existe.
+    return _tableCell(
+      foto?.esPdf == true ? 'PDF adjunto' : '- ',
+      align: pw.TextAlign.center,
+    );
+  }
   return pw.Padding(
     padding: const pw.EdgeInsets.all(4),
     child: pw.Center(
@@ -398,7 +404,14 @@ String _formatDate(DateTime? dt) {
       '${dt.year}';
 }
 
-Future<Map<String, pw.ImageProvider?>> _preloadEvidenceImages(
+/// Foto de una evidencia para el PDF; [esPdf] si el soporte es un PDF.
+class _FotoInforme {
+  final pw.ImageProvider? imagen;
+  final bool esPdf;
+  const _FotoInforme({this.imagen, this.esPdf = false});
+}
+
+Future<Map<String, _FotoInforme>> _preloadEvidenceImages(
   Iterable<String> raws,
 ) async {
   final uniqueRaws = raws
@@ -406,34 +419,30 @@ Future<Map<String, pw.ImageProvider?>> _preloadEvidenceImages(
       .where((raw) => raw.isNotEmpty)
       .toSet()
       .toList();
-  final imageCache = <String, pw.ImageProvider>{};
   final entries = await Future.wait(
-    uniqueRaws.map(
-      (raw) async => MapEntry(raw, await _loadEvidenceImage(raw, imageCache)),
-    ),
+    uniqueRaws.map((raw) async => MapEntry(raw, await _loadEvidenceImage(raw))),
   );
-  return Map<String, pw.ImageProvider?>.fromEntries(entries);
+  return Map<String, _FotoInforme>.fromEntries(entries);
 }
 
-Future<pw.ImageProvider?> _loadEvidenceImage(
-  String raw,
-  Map<String, pw.ImageProvider> imageCache,
-) async {
-  final token = await SessionService().getToken();
-  for (final url in _pdfEvidenceUrlCandidates(raw)) {
-    if (imageCache.containsKey(url)) return imageCache[url];
-    try {
-      final image = await networkImage(
-        url,
-        headers: url.startsWith(AppConstants.baseUrl)
-            ? {'Authorization': 'Bearer $token'}
-            : null,
-      );
-      imageCache[url] = image;
-      return image;
-    } catch (_) {}
+/// Baja la evidencia (con la sesión, misma caché que las pantallas) y decide
+/// por su contenido si es foto o PDF.
+Future<_FotoInforme> _loadEvidenceImage(String raw) async {
+  try {
+    final archivo = await ArchivoRemotoService.instance.obtenerPrimero(
+      _pdfEvidenceUrlCandidates(raw),
+    );
+    switch (archivo.tipo) {
+      case TipoArchivo.imagen:
+        return _FotoInforme(imagen: pw.MemoryImage(archivo.bytes));
+      case TipoArchivo.pdf:
+        return const _FotoInforme(esPdf: true);
+      case TipoArchivo.otro:
+        return const _FotoInforme();
+    }
+  } catch (_) {
+    return const _FotoInforme();
   }
-  return null;
 }
 
 List<String> _pdfEvidenceUrlCandidates(String raw) {

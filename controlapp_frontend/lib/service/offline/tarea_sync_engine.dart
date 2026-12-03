@@ -6,10 +6,12 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../api/asistencia_api.dart';
 import '../../api/operario_api.dart';
+import '../../api/piscinas_api.dart';
 import '../../model/asistencia_model.dart';
 import '../../model/asistencia_pendiente_model.dart';
 import '../../model/cierre_tarea_pendiente_model.dart';
 import '../../model/evidencia_adjunto_model.dart';
+import '../../model/medicion_pendiente_model.dart';
 import '../app_error.dart';
 import '../session_service.dart';
 import 'cierre_tarea_offline_store.dart';
@@ -63,6 +65,13 @@ abstract class TransporteSync {
   );
 
   Future<AsistenciaCheckinResultado> enviarAsistencia(AsistenciaPendiente a);
+
+  /// Envía una medición de piscina guardada. El servidor no la duplica
+  /// (`clienteMedicionId`), así que reenviarla es seguro.
+  Future<Map<String, dynamic>> enviarMedicion(
+    MedicionPendiente m,
+    List<EvidenciaAdjunto> fotos,
+  );
 
   Future<ResultadoRenovacion> renovarSesion();
 }
@@ -127,6 +136,19 @@ class TransporteSyncHttp implements TransporteSync {
       registradaEn: a.registradaEn,
       registradaEnEstimada: a.registradaEnEstimada,
       timeout: const Duration(seconds: 45),
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> enviarMedicion(
+    MedicionPendiente m,
+    List<EvidenciaAdjunto> fotos,
+  ) {
+    return PiscinasApi().enviarMedicion(
+      m,
+      fotos,
+      sinConexion: true,
+      timeout: tiempoLimiteEnvio,
     );
   }
 
@@ -348,6 +370,17 @@ class TareaSyncEngine {
         }
         contar(await _procesarCierre(c));
       }
+
+      // 3) Mediciones de piscina, en orden de creación.
+      final mediciones = await _store.listarMediciones(usuarioId: uid);
+      for (final m in mediciones) {
+        if (detener) break;
+        if (debeEsperar(m.estadoSync, m.nextAttemptAt)) {
+          if (m.estadoSync == CierreSyncEstado.pendiente) pendientes++;
+          continue;
+        }
+        contar(await _procesarMedicion(m));
+      }
     } finally {
       _cambiosController.add(null);
     }
@@ -380,6 +413,8 @@ class TareaSyncEngine {
           if (a.estadoSync == CierreSyncEstado.pendiente) a.nextAttemptAt,
         for (final c in await _store.listarCierres(usuarioId: uid))
           if (c.estadoSync == CierreSyncEstado.pendiente) c.nextAttemptAt,
+        for (final m in await _store.listarMediciones(usuarioId: uid))
+          if (m.estadoSync == CierreSyncEstado.pendiente) m.nextAttemptAt,
       ].whereType<DateTime>();
       proximo = fechas.isEmpty
           ? null
@@ -455,6 +490,105 @@ class TareaSyncEngine {
   Future<void> descartarAsistencia(String clienteRegistroId) async {
     await _store.eliminarAsistencia(clienteRegistroId);
     _cambiosController.add(null);
+  }
+
+  Future<void> reintentarMedicion({
+    required String usuarioId,
+    required String clienteMedicionId,
+  }) async {
+    final lista = await _store.listarMediciones(usuarioId: usuarioId);
+    final m = lista.firstWhereOrNull(
+      (x) => x.clienteMedicionId == clienteMedicionId,
+    );
+    if (m == null) return;
+    await _store.actualizarMedicion(
+      m.copyWith(estadoSync: CierreSyncEstado.pendiente, limpiarError: true),
+    );
+    _cambiosController.add(null);
+    await sincronizarAhora(usuarioId: usuarioId, ignorarEspera: true);
+  }
+
+  /// Solo por decisión del operario: borra la medición y sus fotos.
+  Future<void> descartarMedicion(String clienteMedicionId) async {
+    await _store.eliminarMedicion(clienteMedicionId);
+    _cambiosController.add(null);
+  }
+
+  // ---------------------------------------------------------------------
+  // Mediciones de piscina
+  // ---------------------------------------------------------------------
+
+  Future<ResultadoSincronizacion> _procesarMedicion(
+    MedicionPendiente medicion, {
+    bool yaRenovo = false,
+  }) async {
+    final actual = await _marcarMedicion(
+      medicion,
+      estadoSync: CierreSyncEstado.sincronizando,
+    );
+    try {
+      final r = await _transporte.enviarMedicion(
+        actual,
+        adjuntosDe(actual.fotos),
+      );
+      await _marcarMedicion(
+        actual,
+        estadoSync: CierreSyncEstado.sincronizado,
+        sincronizadoEn: _ahora(),
+        recomendaciones: ((r['recomendaciones'] as List?) ?? const [])
+            .map((e) => '$e')
+            .toList(),
+        limpiarError: true,
+      );
+      return ResultadoSincronizacion.sincronizado;
+    } catch (e) {
+      return _manejarError(
+        e,
+        yaRenovo: yaRenovo,
+        reintentar: () => _procesarMedicion(actual, yaRenovo: true),
+        marcarPendiente: (mensaje, {siguiente}) => _marcarMedicion(
+          actual,
+          estadoSync: CierreSyncEstado.pendiente,
+          ultimoError: mensaje,
+          intentos: actual.intentos + 1,
+          nextAttemptAt: siguiente,
+        ),
+        marcarRechazo: (mensaje, codigo) => _marcarMedicion(
+          actual,
+          estadoSync: CierreSyncEstado.error,
+          ultimoError: mensaje,
+          codigoError: codigo,
+          intentos: actual.intentos + 1,
+        ),
+        intentos: actual.intentos,
+      );
+    }
+  }
+
+  Future<MedicionPendiente> _marcarMedicion(
+    MedicionPendiente m, {
+    required CierreSyncEstado estadoSync,
+    String? ultimoError,
+    String? codigoError,
+    int? intentos,
+    DateTime? nextAttemptAt,
+    DateTime? sincronizadoEn,
+    List<String>? recomendaciones,
+    bool limpiarError = false,
+  }) async {
+    final actualizado = m.copyWith(
+      estadoSync: estadoSync,
+      ultimoError: ultimoError,
+      codigoError: codigoError,
+      intentos: intentos,
+      nextAttemptAt: nextAttemptAt,
+      sincronizadoEn: sincronizadoEn,
+      recomendaciones: recomendaciones,
+      limpiarError: limpiarError,
+    );
+    await _store.actualizarMedicion(actualizado);
+    _cambiosController.add(null);
+    return actualizado;
   }
 
   // ---------------------------------------------------------------------
@@ -535,8 +669,13 @@ class TareaSyncEngine {
     }
   }
 
-  static List<EvidenciaAdjunto> _evidenciasDe(CierreTareaPendiente cierre) {
-    return cierre.evidencias.map((e) {
+  static List<EvidenciaAdjunto> _evidenciasDe(CierreTareaPendiente cierre) =>
+      adjuntosDe(cierre.evidencias);
+
+  /// Fotos guardadas en el teléfono (archivo o bytes en web) listas para
+  /// adjuntar al envío.
+  static List<EvidenciaAdjunto> adjuntosDe(List<EvidenciaPendiente> guardadas) {
+    return guardadas.map((e) {
       if (e.bytesBase64 != null) {
         return EvidenciaAdjunto(
           nombre: e.nombre,

@@ -30,6 +30,11 @@ import 'asistencia_checkin_page.dart';
 import 'asistencia_grid_page.dart';
 import 'asistencia_qr_page.dart';
 import 'turnos_extra_page.dart';
+import 'comercial/comercial_page.dart';
+import 'novedades/novedades_page.dart';
+import 'expedientes/expedientes_page.dart';
+import 'piscinas/mis_piscinas_page.dart';
+import 'piscinas/piscinas_page.dart';
 import '../service/app_constants.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 
@@ -348,6 +353,17 @@ class _SupervisorPageState extends State<SupervisorPage> {
             },
           ),
       ]),
+      _SupervisorSection('Personal', [
+        if (_can('expedientes.ver'))
+          _SupervisorTile(
+            'Expedientes laborales',
+            Icons.folder_shared_outlined,
+            Colors.indigo,
+            () {
+              _go(const ExpedientesPage());
+            },
+          ),
+      ]),
       _SupervisorSection('Asistencia', [
         if (_can('asistencia.marcar'))
           _SupervisorTile(
@@ -432,6 +448,44 @@ class _SupervisorPageState extends State<SupervisorPage> {
             Colors.indigo.shade300,
             () {
               _go(const CompromisosPorConjuntoPage());
+            },
+          ),
+      ]),
+      _SupervisorSection('Piscinas y órdenes de servicio', [
+        if (_can('piscinas.ver'))
+          _SupervisorTile(
+            'Piscinas',
+            Icons.pool_outlined,
+            Colors.lightBlue,
+            () {
+              _go(const PiscinasPage());
+            },
+          ),
+        if (!_can('piscinas.ver') && _can('piscinas.medir'))
+          _SupervisorTile(
+            'Mis piscinas',
+            Icons.pool_outlined,
+            Colors.lightBlue,
+            () {
+              _go(const MisPiscinasPage());
+            },
+          ),
+        if (_can('cotizaciones.ver') || _can('ordenes_servicio.ver'))
+          _SupervisorTile(
+            'Órdenes de servicio',
+            Icons.assignment_outlined,
+            AppTheme.primary,
+            () {
+              _go(const ComercialPage());
+            },
+          ),
+        if (_can('novedades.ver'))
+          _SupervisorTile(
+            'Novedades de campo',
+            Icons.report_problem_outlined,
+            Colors.orange,
+            () {
+              _go(const NovedadesPage());
             },
           ),
       ]),

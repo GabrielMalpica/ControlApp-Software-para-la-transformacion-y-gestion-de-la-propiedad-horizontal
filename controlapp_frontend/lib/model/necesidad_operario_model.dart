@@ -110,6 +110,10 @@ class NecesidadOperario {
   /// Solo en la respuesta de asignar/reemplazar/liberar al operario.
   final CambioTitularCronograma? cambioCronograma;
 
+  /// Avisos que no bloquean la asignación (p. ej. plaza de salvavidas sin
+  /// curso de salvamento vigente en el expediente). Solo al asignar.
+  final List<String> advertencias;
+
   NecesidadOperario({
     required this.id,
     required this.conjuntoId,
@@ -131,6 +135,7 @@ class NecesidadOperario {
     this.perfilActivo = true,
     this.perfilCategoriasIds = const [],
     this.cambioCronograma,
+    this.advertencias = const [],
   });
 
   bool get ocupada => operarioId != null;
@@ -190,6 +195,10 @@ class NecesidadOperario {
               Map<String, dynamic>.from(json['cronograma'] as Map),
             )
           : null,
+      advertencias: ((json['advertencias'] as List?) ?? const [])
+          .map((a) => a.toString().trim())
+          .where((a) => a.isNotEmpty)
+          .toList(),
     );
   }
 

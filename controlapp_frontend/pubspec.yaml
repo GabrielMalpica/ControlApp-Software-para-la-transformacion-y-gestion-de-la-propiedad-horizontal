@@ -42,6 +42,9 @@ dependencies:
   workmanager: ^0.10.10
   package_info_plus: ^9.0.1
   ota_update: ^7.1.0
+  # Interop con el navegador (descargas y visor de PDF con pdf.js); ya venía
+  # como dependencia transitiva.
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

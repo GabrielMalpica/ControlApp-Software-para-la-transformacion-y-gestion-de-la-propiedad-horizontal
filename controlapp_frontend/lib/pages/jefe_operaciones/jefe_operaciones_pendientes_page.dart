@@ -11,7 +11,6 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:flutter_application_1/utils/pickers/file_pick_bridge.dart';
 import 'package:flutter_application_1/utils/pickers/selected_upload_file.dart';
-import 'package:flutter_application_1/utils/evidence_utils.dart';
 
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/app_feedback.dart';
@@ -453,51 +452,8 @@ class _JefeOperacionesPendientesPageState
                               ),
                             )
                           else
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: evidencias.map((raw) {
-                                final candidates = evidenceUrlCandidates(raw);
-                                final isImg = isLikelyImageEvidence(raw);
-
-                                return Container(
-                                  width: 110,
-                                  height: 110,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: Colors.grey.shade300,
-                                    ),
-                                    color: Colors.grey.shade50,
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: InkWell(
-                                    onTap: isImg
-                                        ? () => _mostrarEvidencia(candidates)
-                                        : null,
-                                    child: isImg
-                                        ? EvidenceImage(
-                                            urls: candidates,
-                                            fit: BoxFit.cover,
-                                            fallback: Center(
-                                              child: Icon(
-                                                Icons.image_not_supported,
-                                                color: Colors.grey.shade600,
-                                              ),
-                                            ),
-                                          )
-                                        : Center(
-                                            child: Text(
-                                              'Archivo',
-                                              style: TextStyle(
-                                                color: Colors.grey.shade700,
-                                              ),
-                                            ),
-                                          ),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
+                            // Fotos y PDF: cada uno se abre en el visor.
+                            EvidenciaGallery(evidencias: evidencias),
 
                           const SizedBox(height: 16),
 
@@ -792,63 +748,6 @@ class _JefeOperacionesPendientesPageState
           },
         );
       },
-    );
-  }
-
-  void _mostrarEvidencia(List<String> urls) {
-    showDialog(
-      context: context,
-      builder: (_) => Dialog(
-        insetPadding: const EdgeInsets.all(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900, maxHeight: 700),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 6, 8),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Evidencia',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: InteractiveViewer(
-                  child: Container(
-                    width: double.infinity,
-                    color: Colors.black,
-                    alignment: Alignment.center,
-                    child: EvidenceImage(
-                      urls: urls,
-                      fit: BoxFit.contain,
-                      fallback: const Center(
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          color: Colors.white70,
-                          size: 48,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 

@@ -67,7 +67,21 @@ class _EditarUsuarioPageState extends State<EditarUsuarioPage> {
   String? _conjuntoSeleccionadoNit;
   String? _conjuntoOriginalNit;
 
+  // Cursos, examen, fechas y observaciones del operario. Solo se editan si
+  // la consulta los trajo (la del gerente) y la persona ya era operario.
+  bool _cursoSalvamento = false;
+  bool _cursoAlturas = false;
+  bool _examenIngreso = false;
+  DateTime? _fechaIngresoOperario;
+  DateTime? _fechaSalidaOperario;
+  late TextEditingController _observacionesOperarioCtrl;
+
   bool _guardando = false;
+
+  bool get _editaDatosOperario =>
+      widget.usuario.datosOperario != null &&
+      widget.usuario.rol == 'operario' &&
+      rolSeleccionado == 'operario';
 
   String get _fechaNacimientoLabel => fechaNacimiento == null
       ? 'Seleccionar fecha'
@@ -117,6 +131,16 @@ class _EditarUsuarioPageState extends State<EditarUsuarioPage> {
 
     _conjuntoSeleccionadoNit = u.conjuntoNit;
     _conjuntoOriginalNit = u.conjuntoNit;
+
+    final datos = u.datosOperario;
+    _cursoSalvamento = datos?.cursoSalvamentoAcuatico ?? false;
+    _cursoAlturas = datos?.cursoAlturas ?? false;
+    _examenIngreso = datos?.examenIngreso ?? false;
+    _fechaIngresoOperario = datos?.fechaIngreso;
+    _fechaSalidaOperario = datos?.fechaSalida;
+    _observacionesOperarioCtrl = TextEditingController(
+      text: datos?.observaciones ?? '',
+    );
 
     _cargarEnums();
     _cargarConjuntos();
@@ -169,7 +193,124 @@ class _EditarUsuarioPageState extends State<EditarUsuarioPage> {
     _contactoNombreCtrl.dispose();
     _contactoParentescoCtrl.dispose();
     _contactoTelefonoCtrl.dispose();
+    _observacionesOperarioCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _seleccionarFechaOperario({required bool salida}) async {
+    final actual = salida ? _fechaSalidaOperario : _fechaIngresoOperario;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: actual ?? DateTime.now(),
+      firstDate: salida
+          ? (_fechaIngresoOperario ?? DateTime(2000))
+          : DateTime(2000),
+      lastDate: DateTime.now().add(const Duration(days: 366)),
+      helpText: salida ? 'Fecha de retiro' : 'Fecha de ingreso',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (salida) {
+        _fechaSalidaOperario = picked;
+      } else {
+        _fechaIngresoOperario = picked;
+      }
+    });
+  }
+
+  Widget _campoFechaOperario({
+    required String etiqueta,
+    required DateTime? valor,
+    required bool salida,
+  }) {
+    return InkWell(
+      onTap: () => _seleccionarFechaOperario(salida: salida),
+      borderRadius: BorderRadius.circular(12),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: etiqueta,
+          border: const OutlineInputBorder(),
+          prefixIcon: Icon(salida ? Icons.logout_rounded : Icons.login_rounded),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                valor == null
+                    ? (salida ? 'Sin fecha de retiro' : 'Sin fecha')
+                    : DateFormat('dd/MM/yyyy').format(valor),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (salida && valor != null)
+              IconButton(
+                tooltip: 'Quitar fecha de retiro',
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(() => _fechaSalidaOperario = null),
+              ),
+            TextButton(
+              onPressed: () => _seleccionarFechaOperario(salida: salida),
+              child: const Text('Cambiar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _seccionDatosOperario() {
+    return [
+      const SizedBox(height: 16),
+      const Text(
+        'Cursos y examen',
+        style: TextStyle(fontWeight: FontWeight.w700),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Curso de salvamento acuático'),
+        value: _cursoSalvamento,
+        onChanged: (v) => setState(() => _cursoSalvamento = v),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Curso de trabajo en alturas'),
+        value: _cursoAlturas,
+        onChanged: (v) => setState(() => _cursoAlturas = v),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Examen de ingreso'),
+        value: _examenIngreso,
+        onChanged: (v) => setState(() => _examenIngreso = v),
+      ),
+      const Text(
+        'Los soportes se suben desde su expediente laboral. Un curso con '
+        'soporte vigente no se apaga aquí: anula primero el documento.',
+        style: TextStyle(fontSize: 11, color: Colors.grey),
+      ),
+      const SizedBox(height: 12),
+      _campoFechaOperario(
+        etiqueta: 'Fecha de ingreso',
+        valor: _fechaIngresoOperario,
+        salida: false,
+      ),
+      const SizedBox(height: 12),
+      _campoFechaOperario(
+        etiqueta: 'Fecha de retiro',
+        valor: _fechaSalidaOperario,
+        salida: true,
+      ),
+      const SizedBox(height: 12),
+      TextFormField(
+        controller: _observacionesOperarioCtrl,
+        minLines: 1,
+        maxLines: 4,
+        decoration: const InputDecoration(
+          labelText: 'Observaciones (opcional)',
+          border: OutlineInputBorder(),
+        ),
+      ),
+    ];
   }
 
   String prettyEnum(String raw) {
@@ -271,9 +412,21 @@ class _EditarUsuarioPageState extends State<EditarUsuarioPage> {
       // para que, si el backend rechaza quitar un rol que una plaza
       // ocupada todavía exige, no se guarde nada a medias.
       if (rolSeleccionado == 'operario') {
+        final datos = _editaDatosOperario ? widget.usuario.datosOperario : null;
+        final observaciones = _observacionesOperarioCtrl.text.trim();
         await _gerenteApi.editarOperario(
           operarioCedula: widget.usuario.cedula,
           funciones: funcionesSeleccionadas.toList(),
+          cursoSalvamentoAcuatico: datos == null ? null : _cursoSalvamento,
+          cursoAlturas: datos == null ? null : _cursoAlturas,
+          examenIngreso: datos == null ? null : _examenIngreso,
+          fechaIngreso: datos == null ? null : _fechaIngresoOperario,
+          fechaSalida: datos == null ? null : _fechaSalidaOperario,
+          borrarFechaSalida:
+              datos?.fechaSalida != null && _fechaSalidaOperario == null,
+          observaciones: datos == null ? null : observaciones,
+          borrarObservaciones:
+              datos?.observaciones != null && observaciones.isEmpty,
         );
       }
 
@@ -901,6 +1054,7 @@ class _EditarUsuarioPageState extends State<EditarUsuarioPage> {
                             style: TextStyle(fontSize: 11, color: Colors.grey),
                           ),
                         ),
+                        if (_editaDatosOperario) ..._seccionDatosOperario(),
                         const SizedBox(height: 16),
                         const Text(
                           'Conjunto asignado',

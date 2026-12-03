@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application_1/model/notificacion_model.dart';
 import 'package:flutter_application_1/pages/commerce_order_detail_page.dart';
+import 'package:flutter_application_1/pages/expedientes/expediente_laboral_page.dart';
 import 'package:flutter_application_1/pages/saldos_page.dart';
 import 'package:flutter_application_1/service/notificaciones_center.dart';
 import 'package:intl/intl.dart';
@@ -105,6 +106,27 @@ class _NotificacionesActionState extends State<NotificacionesAction> {
                                     MaterialPageRoute<void>(
                                       builder: (_) =>
                                           SaldoPagoPage(saldoId: saldoId),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                // Un documento laboral por vencer o vencido
+                                // abre el expediente de esa persona (si ya no
+                                // se puede ver, la página lo dice).
+                                final datosAviso = n.data;
+                                final expedienteDe =
+                                    n.referenciaTipo == 'DocumentoLaboral' &&
+                                        datosAviso != null
+                                    ? datosAviso['usuarioId']?.toString()
+                                    : null;
+                                if (expedienteDe != null &&
+                                    expedienteDe.isNotEmpty) {
+                                  panel.pop();
+                                  await pantalla.push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => ExpedienteLaboralPage(
+                                        usuarioId: expedienteDe,
+                                      ),
                                     ),
                                   );
                                   return;

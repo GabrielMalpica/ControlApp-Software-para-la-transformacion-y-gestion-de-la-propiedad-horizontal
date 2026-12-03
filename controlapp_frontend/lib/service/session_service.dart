@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../model/auth_models.dart';
 import 'app_constants.dart';
+import 'archivo_remoto_service.dart';
 import 'cliente_credenciales_bridge.dart';
 
 /// Resultado de intentar renovar la sesión de la app nativa.
@@ -615,6 +616,9 @@ class SessionService {
   /// asistencias guardadas sin señal: quedan para cuando ese usuario vuelva a
   /// entrar.
   Future<void> clear() async {
+    // Evidencias y documentos vistos en esta sesión: no quedan para el
+    // siguiente usuario del dispositivo.
+    ArchivoRemotoService.instance.limpiar();
     _memToken = null;
     _memRol = null;
     _memUserId = null;

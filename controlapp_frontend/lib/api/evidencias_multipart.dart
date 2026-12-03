@@ -13,10 +13,15 @@ const int maxEvidenciasCierre = 10;
 /// archivo existe, si no por sus bytes) y, alineado con ellas, el campo
 /// `evidenciasCaptura` con la hora y el GPS de las fotos tomadas con la
 /// cámara de la app, que el backend estampa como marca de agua.
+///
+/// [campo] es el nombre del campo de archivos (las mediciones de piscina usan
+/// `fotos`); con [conCapturas] en false no se manda `evidenciasCaptura`.
 Future<void> adjuntarEvidencias(
   http.MultipartRequest req,
-  List<EvidenciaAdjunto> evidencias,
-) async {
+  List<EvidenciaAdjunto> evidencias, {
+  String campo = 'files',
+  bool conCapturas = true,
+}) async {
   final capturas = <CapturaEvidencia?>[];
 
   for (final evidencia in evidencias) {
@@ -32,7 +37,7 @@ Future<void> adjuntarEvidencias(
       if (await file.exists()) {
         req.files.add(
           await http.MultipartFile.fromPath(
-            'files',
+            campo,
             path,
             filename: fileName,
             contentType: contentType,
@@ -48,7 +53,7 @@ Future<void> adjuntarEvidencias(
     if (bytes != null && bytes.isNotEmpty) {
       req.files.add(
         http.MultipartFile.fromBytes(
-          'files',
+          campo,
           bytes,
           filename: fileName,
           contentType: contentType,
@@ -58,7 +63,7 @@ Future<void> adjuntarEvidencias(
     }
   }
 
-  agregarCampoCapturas(req, capturas);
+  if (conCapturas) agregarCampoCapturas(req, capturas);
 }
 
 /// [capturas] debe tener una entrada por cada archivo ya agregado a `files`,

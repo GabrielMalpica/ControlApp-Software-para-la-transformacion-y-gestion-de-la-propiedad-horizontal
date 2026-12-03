@@ -14,15 +14,16 @@ import 'package:flutter_application_1/model/reporte_model.dart';
 import 'package:flutter_application_1/pdf/pdf_download.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/chart_capture.dart';
-import 'package:flutter_application_1/service/app_constants.dart';
 import 'package:flutter_application_1/service/chart_style.dart';
 import 'package:flutter_application_1/service/permission_service.dart';
-import 'package:flutter_application_1/service/session_service.dart';
 import 'package:flutter_application_1/service/tarea_labels.dart';
 import 'package:flutter_application_1/service/theme.dart';
 import 'package:flutter_application_1/utils/duration_format.dart';
 import 'package:flutter_application_1/utils/evidence_utils.dart';
 import 'package:flutter_application_1/widgets/corregir_cierre_sheet.dart';
+import 'package:flutter_application_1/service/archivo_remoto_service.dart';
+import 'package:flutter_application_1/widgets/archivos/tipo_archivo.dart';
+import 'package:flutter_application_1/widgets/archivos/visor_archivo.dart';
 import 'package:flutter_application_1/widgets/evidencia_gallery.dart';
 import 'package:flutter_application_1/widgets/informe_detallado_opciones_sheet.dart';
 import 'package:flutter_application_1/widgets/skeleton.dart';
@@ -611,27 +612,31 @@ class _ReportesDashboardPageState extends State<ReportesDashboardPage> {
 
       final imageCache = <String, pw.ImageProvider>{};
       final evidenceImageByRaw = <String, pw.ImageProvider?>{};
-
-      final evidenceAuthToken = await SessionService().getToken();
+      // Evidencias que son PDF: en el informe se escribe "PDF adjunto" en vez
+      // de intentar pintarlas como foto.
+      final evidenciasPdf = <String>{};
 
       Future<pw.ImageProvider?> loadEvidenceImage(String raw) async {
         final candidates = _evidenceUrlCandidates(raw);
         for (final u in candidates) {
           if (imageCache.containsKey(u)) return imageCache[u];
-          try {
-            final img = await networkImage(
-              u,
-              headers: u.startsWith(AppConstants.baseUrl)
-                  ? {'Authorization': 'Bearer $evidenceAuthToken'}
-                  : null,
-            );
-            imageCache[u] = img;
-            return img;
-          } catch (_) {
-            // sigue con el siguiente candidato
-          }
         }
-        return null;
+        try {
+          // Misma descarga (y caché) que las miniaturas de la pantalla.
+          final archivo = await ArchivoRemotoService.instance.obtenerPrimero(
+            candidates,
+          );
+          if (archivo.tipo == TipoArchivo.pdf) {
+            evidenciasPdf.add(raw);
+            return null;
+          }
+          if (archivo.tipo != TipoArchivo.imagen) return null;
+          final img = pw.MemoryImage(archivo.bytes);
+          imageCache[archivo.url] = img;
+          return img;
+        } catch (_) {
+          return null;
+        }
       }
 
       Future<void> preloadEvidence() async {
@@ -822,7 +827,7 @@ class _ReportesDashboardPageState extends State<ReportesDashboardPage> {
         );
       }
 
-      pw.Widget evidenceTile(pw.ImageProvider? img) {
+      pw.Widget evidenceTile(pw.ImageProvider? img, {bool esPdf = false}) {
         return pw.Container(
           width: 120,
           height: 82,
@@ -833,7 +838,7 @@ class _ReportesDashboardPageState extends State<ReportesDashboardPage> {
           child: img == null
               ? pw.Center(
                   child: pw.Text(
-                    'Sin imagen',
+                    esPdf ? 'PDF adjunto' : 'Sin imagen',
                     style: const pw.TextStyle(fontSize: 8),
                   ),
                 )
@@ -857,7 +862,12 @@ class _ReportesDashboardPageState extends State<ReportesDashboardPage> {
 
         for (final raw in evid) {
           final key = raw.trim();
-          evidWidgets.add(evidenceTile(evidenceImageByRaw[key]));
+          evidWidgets.add(
+            evidenceTile(
+              evidenceImageByRaw[key],
+              esPdf: evidenciasPdf.contains(key),
+            ),
+          );
         }
 
         if (evidWidgets.isEmpty) {
@@ -5601,127 +5611,15 @@ class _ReportesDashboardPageState extends State<ReportesDashboardPage> {
     );
   }
 
-  /// Carrusel de evidencias a pantalla completa: si la tarea tiene varias,
-  /// se puede deslizar/usar las flechas para pasar entre todas partiendo de
-  /// la que se tocó.
+  /// Visor de evidencias a pantalla completa: se puede pasar entre todas
+  /// (deslizando o con las flechas) partiendo de la que se tocó. Las fotos
+  /// tienen zoom y los PDF se ven con sus páginas.
   void _openEvidenciasCarousel(List<String> evidencias, int initialIndex) {
-    final total = evidencias.length;
-    final controller = PageController(initialPage: initialIndex);
-    var current = initialIndex;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Dialog(
-          insetPadding: const EdgeInsets.all(12),
-          backgroundColor: Colors.black,
-          child: SizedBox(
-            width: double.infinity,
-            height: MediaQuery.of(ctx).size.height * 0.85,
-            child: Stack(
-              children: [
-                PageView.builder(
-                  controller: controller,
-                  itemCount: total,
-                  onPageChanged: (i) => setModalState(() => current = i),
-                  itemBuilder: (_, i) => InteractiveViewer(
-                    minScale: 0.5,
-                    maxScale: 4,
-                    child: Center(
-                      child: EvidenceImage(
-                        urls: _evidenceUrlCandidates(evidencias[i]),
-                        fit: BoxFit.contain,
-                        fallback: const Center(
-                          child: Icon(
-                            Icons.image_not_supported,
-                            color: Colors.white70,
-                            size: 48,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 4,
-                  right: 4,
-                  child: IconButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: const Icon(Icons.close, color: Colors.white),
-                  ),
-                ),
-                if (total > 1) ...[
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: IconButton(
-                        onPressed: current > 0
-                            ? () => controller.previousPage(
-                                duration: const Duration(milliseconds: 200),
-                                curve: Curves.easeOut,
-                              )
-                            : null,
-                        icon: const Icon(
-                          Icons.chevron_left,
-                          color: Colors.white,
-                          size: 32,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: IconButton(
-                        onPressed: current < total - 1
-                            ? () => controller.nextPage(
-                                duration: const Duration(milliseconds: 200),
-                                curve: Curves.easeOut,
-                              )
-                            : null,
-                        icon: const Icon(
-                          Icons.chevron_right,
-                          color: Colors.white,
-                          size: 32,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 14,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '${current + 1} / $total',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
+    abrirVisorArchivo(
+      context,
+      evidencias.map(ArchivoParaVer.evidencia).toList(),
+      inicial: initialIndex,
+      titulo: 'Evidencia',
     );
   }
 

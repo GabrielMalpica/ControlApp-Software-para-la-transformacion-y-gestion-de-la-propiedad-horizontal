@@ -46,6 +46,9 @@
 # manifiesto que lee la auto-actualización se revisa siempre con el servidor.
 <IfModule mod_mime.c>
   AddType application/vnd.android.package-archive .apk
+  # pdf.js (web/pdfjs/<versión>/, visor de PDF de la app) son módulos .mjs:
+  # el navegador no los ejecuta si no llegan como JavaScript.
+  AddType text/javascript .mjs
 </IfModule>
 <FilesMatch "^android\.json$">
   <IfModule mod_expires.c>

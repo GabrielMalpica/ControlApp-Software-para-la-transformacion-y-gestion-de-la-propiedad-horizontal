@@ -149,13 +149,40 @@ class GerenteApi {
   /// Edita campos propios del operario (hoy solo se usa para `funciones`).
   /// El backend rechaza quitar un rol que una plaza ocupada todavía exige
   /// (hay que liberarla o reasignarle otros roles primero).
+  /// Funciones y, si se mandan, cursos, examen, fechas y observaciones del
+  /// operario. `fechaSalida`/`observaciones` en null se borran solo si
+  /// `borrarFechaSalida`/`borrarObservaciones` (para no pisar sin querer).
   Future<void> editarOperario({
     required String operarioCedula,
     required List<String> funciones,
+    bool? cursoSalvamentoAcuatico,
+    bool? cursoAlturas,
+    bool? examenIngreso,
+    DateTime? fechaIngreso,
+    DateTime? fechaSalida,
+    bool borrarFechaSalida = false,
+    String? observaciones,
+    bool borrarObservaciones = false,
   }) async {
+    String dia(DateTime f) =>
+        '${f.year}-${f.month.toString().padLeft(2, '0')}-${f.day.toString().padLeft(2, '0')}';
     final resp = await _apiClient.patch(
       '${AppConstants.gerenteBase}/operarios/$operarioCedula',
-      body: {'funciones': funciones},
+      body: {
+        'funciones': funciones,
+        'cursoSalvamentoAcuatico': ?cursoSalvamentoAcuatico,
+        'cursoAlturas': ?cursoAlturas,
+        'examenIngreso': ?examenIngreso,
+        if (fechaIngreso != null) 'fechaIngreso': dia(fechaIngreso),
+        if (fechaSalida != null)
+          'fechaSalida': dia(fechaSalida)
+        else if (borrarFechaSalida)
+          'fechaSalida': null,
+        if (observaciones != null && observaciones.trim().isNotEmpty)
+          'observaciones': observaciones.trim()
+        else if (borrarObservaciones)
+          'observaciones': null,
+      },
     );
     if (resp.statusCode != 200 && resp.statusCode != 204) {
       throw Exception(

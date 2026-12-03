@@ -389,6 +389,15 @@ class _NecesidadesOperativasCardState extends State<NecesidadesOperativasCard> {
       }
     }
     // Siempre informativo (no error), aunque el texto diga "sin operario".
+    // Las advertencias (p. ej. salvavidas sin curso vigente) no bloquean.
+    if (resultado.advertencias.isNotEmpty) {
+      AppFeedback.showInfo(
+        context,
+        title: 'Atención',
+        message: [partes.join(' '), ...resultado.advertencias].join('\n\n'),
+      );
+      return;
+    }
     AppFeedback.showInfo(context, message: partes.join(' '));
   }
 

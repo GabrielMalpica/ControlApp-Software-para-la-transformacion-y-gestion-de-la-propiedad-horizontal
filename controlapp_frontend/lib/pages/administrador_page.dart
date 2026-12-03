@@ -7,6 +7,7 @@ import 'package:flutter_application_1/pages/conjunto_cart_page.dart';
 import 'package:flutter_application_1/pages/conjunto_orders_page.dart';
 import 'package:flutter_application_1/pages/asistencia_grid_page.dart';
 import 'package:flutter_application_1/pages/asistencia_qr_page.dart';
+import 'package:flutter_application_1/pages/piscinas/piscinas_cliente_page.dart';
 import 'package:flutter_application_1/service/app_constants.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/permission_service.dart';
@@ -309,6 +310,13 @@ class _AdministradorPageState extends State<AdministradorPage> {
             Icons.calendar_month,
             Colors.purple,
             () => _go(CronogramaClaroPage(nit: conjunto.nit)),
+          ),
+        if (_can('piscinas.cliente_ver'))
+          _AdminTile(
+            'Piscinas',
+            Icons.pool_outlined,
+            Colors.lightBlue,
+            () => _go(const PiscinasClientePage()),
           ),
         if (_can('mapa_areas.ver'))
           _AdminTile(

@@ -139,6 +139,9 @@ class Conjunto {
   final String? mapaConjuntoNombreArchivo;
   final String? mapaConjuntoMimeType;
   final DateTime? mapaConjuntoActualizadoEn;
+  // Sede técnica ("Servicios a particulares"): conjunto interno donde se
+  // ejecutan órdenes de servicio de clientes sin conjunto. No es un contrato.
+  final bool esSedeTecnica;
 
   Conjunto({
     required this.nit,
@@ -165,6 +168,7 @@ class Conjunto {
     this.mapaConjuntoNombreArchivo,
     this.mapaConjuntoMimeType,
     this.mapaConjuntoActualizadoEn,
+    this.esSedeTecnica = false,
   });
 
   bool get tieneUbicacion => latitud != null && longitud != null;
@@ -249,6 +253,7 @@ class Conjunto {
       mapaConjuntoActualizadoEn: json['mapaConjuntoActualizadoEn'] != null
           ? DateTime.parse(json['mapaConjuntoActualizadoEn'] as String)
           : null,
+      esSedeTecnica: json['esSedeTecnica'] == true,
     );
   }
 }

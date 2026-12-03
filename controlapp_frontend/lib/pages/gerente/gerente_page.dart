@@ -33,6 +33,10 @@ import 'package:flutter_application_1/pages/gerente/zonificacion_page.dart';
 import 'package:flutter_application_1/pages/inventario_activos_page.dart';
 import 'package:flutter_application_1/pages/inventario_page.dart';
 import 'package:flutter_application_1/pages/preventivas_page.dart';
+import 'package:flutter_application_1/pages/comercial/comercial_page.dart';
+import 'package:flutter_application_1/pages/expedientes/expedientes_page.dart';
+import 'package:flutter_application_1/pages/novedades/novedades_page.dart';
+import 'package:flutter_application_1/pages/piscinas/piscinas_page.dart';
 import 'package:flutter_application_1/service/permission_service.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/logout.dart';
@@ -81,6 +85,7 @@ enum _QuickAction {
   // Usuarios y residentes
   usuariosGestion,
   usuarioCrear,
+  expedientesLaborales,
   residentesGestion,
   residenteCrear,
   residentesCarga,
@@ -325,6 +330,12 @@ class _GerenteDashboardPageState extends State<GerenteDashboardPage> {
         Icons.person_add_alt_1,
         enabled: enabledNit,
       ),
+      if (PermissionService.instance.can('expedientes.ver'))
+        item(
+          _QuickAction.expedientesLaborales,
+          "Expedientes laborales",
+          Icons.folder_shared_outlined,
+        ),
       item(
         _QuickAction.residentesGestion,
         "Gestion residentes",
@@ -514,6 +525,10 @@ class _GerenteDashboardPageState extends State<GerenteDashboardPage> {
       case _QuickAction.usuarioCrear:
         if (!_requiereConjuntoOrWarn()) return;
         await go(CrearUsuarioPage(nit: nit!));
+        return;
+
+      case _QuickAction.expedientesLaborales:
+        await go(const ExpedientesPage());
         return;
 
       case _QuickAction.residentesGestion:
@@ -859,6 +874,13 @@ class _GerenteDashboardPageState extends State<GerenteDashboardPage> {
         _Tile("Usuarios", Icons.people_outline, AppTheme.green, () {
           _abrirYRecargar(UsuariosConjuntoPage(conjuntoNit: nit));
         }),
+        if (PermissionService.instance.can('expedientes.ver'))
+          _Tile(
+            "Expedientes laborales",
+            Icons.folder_shared_outlined,
+            Colors.indigo,
+            () => _abrirYRecargar(const ExpedientesPage()),
+          ),
         _Tile(
           "Gestion residentes",
           Icons.groups_2_outlined,
@@ -1035,7 +1057,32 @@ class _GerenteDashboardPageState extends State<GerenteDashboardPage> {
           );
         }),
       ]),
-    ];
+      _TileSection("Piscinas y comercial", [
+        if (PermissionService.instance.can('piscinas.ver'))
+          _Tile("Piscinas", Icons.pool_outlined, Colors.lightBlue, () {
+            _abrirYRecargar(const PiscinasPage());
+          }),
+        if (PermissionService.instance.can('cotizaciones.ver') ||
+            PermissionService.instance.can('ordenes_servicio.ver'))
+          _Tile(
+            "Cotizaciones y órdenes",
+            Icons.request_quote_outlined,
+            AppTheme.primary,
+            () {
+              _abrirYRecargar(const ComercialPage());
+            },
+          ),
+        if (PermissionService.instance.can('novedades.ver'))
+          _Tile(
+            "Novedades de campo",
+            Icons.report_problem_outlined,
+            Colors.orange,
+            () {
+              _abrirYRecargar(const NovedadesPage());
+            },
+          ),
+      ]),
+    ].where((section) => section.tiles.isNotEmpty).toList();
 
     return DashboardScaffold(
       title: 'Panel del gerente',

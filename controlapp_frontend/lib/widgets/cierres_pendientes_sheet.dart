@@ -7,11 +7,13 @@ import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../model/asistencia_pendiente_model.dart';
 import '../model/cierre_tarea_pendiente_model.dart';
+import '../model/medicion_pendiente_model.dart';
 import '../service/offline/cierre_tarea_offline_store.dart';
 import '../service/offline/tarea_sync_engine.dart';
 import '../utils/uploader_preview/preview_bridge.dart';
 
-/// Lista lo que el operario guardó en el teléfono sin señal (asistencias por
+/// Lista lo que el operario guardó en el teléfono sin señal (mediciones de
+/// piscina, asistencias por
 /// QR y cierres de tarea), con su estado de envío. Lo que el servidor rechazó
 /// muestra el motivo, deja ver las fotos guardadas y ofrece "Reintentar" o
 /// "Descartar". Nada se descarta solo.
@@ -27,6 +29,7 @@ class CierresPendientesSheet extends StatefulWidget {
 class _CierresPendientesSheetState extends State<CierresPendientesSheet> {
   List<CierreTareaPendiente> _cierres = [];
   List<AsistenciaPendiente> _asistencias = [];
+  List<MedicionPendiente> _mediciones = [];
   bool _cargando = true;
   bool _sincronizando = false;
   StreamSubscription<void>? _sub;
@@ -50,6 +53,9 @@ class _CierresPendientesSheetState extends State<CierresPendientesSheet> {
     final asistencias = await store.listarAsistencias(
       usuarioId: widget.usuarioId,
     );
+    final mediciones = await store.listarMediciones(
+      usuarioId: widget.usuarioId,
+    );
     // Primero lo rechazado (lo que pide atención), luego lo más reciente.
     int orden(CierreSyncEstado e) => e == CierreSyncEstado.error ? 0 : 1;
     cierres.sort((a, b) {
@@ -60,10 +66,15 @@ class _CierresPendientesSheetState extends State<CierresPendientesSheet> {
       final o = orden(a.estadoSync).compareTo(orden(b.estadoSync));
       return o != 0 ? o : b.creadoEn.compareTo(a.creadoEn);
     });
+    mediciones.sort((a, b) {
+      final o = orden(a.estadoSync).compareTo(orden(b.estadoSync));
+      return o != 0 ? o : b.creadoEn.compareTo(a.creadoEn);
+    });
     if (!mounted) return;
     setState(() {
       _cierres = cierres;
       _asistencias = asistencias;
+      _mediciones = mediciones;
       _cargando = false;
     });
   }
@@ -120,10 +131,19 @@ class _CierresPendientesSheetState extends State<CierresPendientesSheet> {
     }
   }
 
-  void _verFotos(CierreTareaPendiente c) {
+  Future<void> _descartarMedicion(MedicionPendiente m) async {
+    if (await _confirmarDescarte(
+      'Se borrarán del teléfono los resultados y las fotos de esta medición. '
+      'Si la necesitas, vuelve a medir la piscina.',
+    )) {
+      await TareaSyncEngine.instance.descartarMedicion(m.clienteMedicionId);
+    }
+  }
+
+  void _verFotos(List<EvidenciaPendiente> fotos) {
     showDialog<void>(
       context: context,
-      builder: (_) => _FotosGuardadasDialog(cierre: c),
+      builder: (_) => _FotosGuardadasDialog(fotos: fotos),
     );
   }
 
@@ -275,7 +295,7 @@ class _CierresPendientesSheetState extends State<CierresPendientesSheet> {
             acciones: [
               if (c.evidencias.isNotEmpty)
                 TextButton.icon(
-                  onPressed: () => _verFotos(c),
+                  onPressed: () => _verFotos(c.evidencias),
                   icon: const Icon(Icons.photo_library_outlined, size: 18),
                   label: const Text('Ver fotos'),
                 ),
@@ -289,6 +309,46 @@ class _CierresPendientesSheetState extends State<CierresPendientesSheet> {
                 ),
                 TextButton(
                   onPressed: () => _descartarCierre(c),
+                  child: const Text('Descartar'),
+                ),
+              ],
+            ],
+          ),
+        );
+      }
+    }
+    if (_mediciones.isNotEmpty) {
+      out.add(const _Titulo('Mediciones de piscina'));
+      for (final m in _mediciones) {
+        // Enviada: lo que respondió el sistema (p. ej. que llegó después de
+        // una más reciente); si no, el motivo del último intento.
+        final aviso = m.estadoSync == CierreSyncEstado.sincronizado
+            ? m.recomendaciones.join(' ')
+            : m.ultimoError;
+        out.add(
+          _tarjeta(
+            titulo: 'Medición · ${m.piscinaNombre}',
+            detalle:
+                '${m.resultados.length} parámetro(s) · ${m.fotos.length} foto(s) · hecha ${_fmt(m.fechaHoraLocal)}',
+            estado: m.estadoSync,
+            motivo: aviso,
+            acciones: [
+              if (m.fotos.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => _verFotos(m.fotos),
+                  icon: const Icon(Icons.photo_library_outlined, size: 18),
+                  label: const Text('Ver fotos'),
+                ),
+              if (m.estadoSync == CierreSyncEstado.error) ...[
+                TextButton(
+                  onPressed: () => TareaSyncEngine.instance.reintentarMedicion(
+                    usuarioId: widget.usuarioId,
+                    clienteMedicionId: m.clienteMedicionId,
+                  ),
+                  child: const Text('Reintentar'),
+                ),
+                TextButton(
+                  onPressed: () => _descartarMedicion(m),
                   child: const Text('Descartar'),
                 ),
               ],
@@ -382,8 +442,8 @@ class _Titulo extends StatelessWidget {
 /// Fotos de un cierre guardado (siguen en el teléfono hasta que se envíe o
 /// el operario lo descarte).
 class _FotosGuardadasDialog extends StatelessWidget {
-  const _FotosGuardadasDialog({required this.cierre});
-  final CierreTareaPendiente cierre;
+  const _FotosGuardadasDialog({required this.fotos});
+  final List<EvidenciaPendiente> fotos;
 
   @override
   Widget build(BuildContext context) {
@@ -397,7 +457,7 @@ class _FotosGuardadasDialog extends StatelessWidget {
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
           children: [
-            for (final e in cierre.evidencias)
+            for (final e in fotos)
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: _miniatura(e),

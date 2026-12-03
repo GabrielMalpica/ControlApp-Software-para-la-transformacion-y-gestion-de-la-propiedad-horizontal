@@ -16,6 +16,7 @@ import 'package:flutter_application_1/utils/pickers/selected_upload_file.dart';
 import 'package:flutter_application_1/widgets/evidencia_gallery.dart';
 import 'package:flutter_application_1/widgets/star_rating.dart';
 import 'package:flutter_application_1/widgets/skeleton.dart';
+import 'package:flutter_application_1/widgets/archivos/visor_archivo.dart';
 
 class PlanEsperanzaPage extends StatefulWidget {
   final String nit;
@@ -2023,6 +2024,13 @@ class _DiagnosticoCard extends StatelessWidget {
   }
 
   void _showFotoDialog(BuildContext context, dynamic foto) {
+    // Una foto ya guardada puede ser un PDF: se abre en el visor común.
+    if (foto is String && foto.trim().isNotEmpty) {
+      abrirVisorArchivo(context, [
+        ArchivoParaVer.evidencia(foto),
+      ], titulo: 'Foto');
+      return;
+    }
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
@@ -2269,33 +2277,10 @@ class _AreaInformeCard extends StatelessWidget {
   }
 
   void _showStaticPhotoDialog(BuildContext context, String fotoUrl) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(16),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: InteractiveViewer(
-            child: Container(
-              color: Colors.black,
-              constraints: const BoxConstraints(minHeight: 240, minWidth: 240),
-              child: _PlanEsperanzaPageState._buildPhotoWidget(
-                fotoUrl,
-                fallback: Center(
-                  child: Icon(
-                    Icons.image_not_supported,
-                    color: Colors.white.withValues(alpha: 0.7),
-                    size: 52,
-                  ),
-                ),
-                fit: BoxFit.contain,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    // Fotos con zoom y PDF con sus páginas, en el visor común.
+    abrirVisorArchivo(context, [
+      ArchivoParaVer.evidencia(fotoUrl),
+    ], titulo: 'Foto');
   }
 }
 
@@ -2571,32 +2556,9 @@ class _AreaHistoricoCardState extends State<_AreaHistoricoCard> {
   }
 
   void _showPhotoDialog(String fotoUrl) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(16),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: InteractiveViewer(
-            child: Container(
-              color: Colors.black,
-              constraints: const BoxConstraints(minHeight: 240, minWidth: 240),
-              child: _PlanEsperanzaPageState._buildPhotoWidget(
-                fotoUrl,
-                fallback: Center(
-                  child: Icon(
-                    Icons.image_not_supported,
-                    color: Colors.white.withValues(alpha: 0.7),
-                    size: 52,
-                  ),
-                ),
-                fit: BoxFit.contain,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    // Fotos con zoom y PDF con sus páginas, en el visor común.
+    abrirVisorArchivo(context, [
+      ArchivoParaVer.evidencia(fotoUrl),
+    ], titulo: 'Foto');
   }
 }

@@ -26,6 +26,10 @@ class InventarioItemResponse {
   /// aplica.
   final num? totalDisponible;
 
+  /// Cantidad reservada (tratamientos de piscina autorizados sin aplicar y
+  /// materiales reservados por órdenes de servicio). Null si no hay reservas.
+  final num? reservado;
+
   /// Trazabilidad de creación (solo se llena en insumos personalizados; el
   /// catálogo de empresa no tiene un creador puntual).
   final String? creadoPorId;
@@ -43,6 +47,7 @@ class InventarioItemResponse {
     this.contenidoPorUnidad,
     this.unidadContenido,
     this.totalDisponible,
+    this.reservado,
     this.creadoPorId,
     this.creadoPorNombre,
     this.creadoEn,
@@ -72,6 +77,9 @@ class InventarioItemResponse {
     if (v is num) return v;
     return num.tryParse(v.toString());
   }
+
+  /// Existencias menos lo reservado (null si no hay reservas).
+  num? get libre => reservado == null ? null : cantidad - reservado!;
 
   /// ✅ Calculado
   bool get agotado => cantidad <= 0;
@@ -117,6 +125,7 @@ class InventarioItemResponse {
       contenidoPorUnidad: _parseNumNullable(json['contenidoPorUnidad']),
       unidadContenido: json['unidadContenido']?.toString(),
       totalDisponible: _parseNumNullable(json['totalDisponible']),
+      reservado: _parseNumNullable(json['reservado']),
       creadoPorId: json['creadoPorId']?.toString(),
       creadoPorNombre: json['creadoPorNombre']?.toString(),
       creadoEn: DateTime.tryParse((json['creadoEn'] ?? '').toString()),
@@ -134,6 +143,7 @@ class InventarioItemResponse {
     'contenidoPorUnidad': contenidoPorUnidad,
     'unidadContenido': unidadContenido,
     'totalDisponible': totalDisponible,
+    if (reservado != null) 'reservado': reservado,
     'creadoPorId': creadoPorId,
     'creadoPorNombre': creadoPorNombre,
     'creadoEn': creadoEn?.toIso8601String(),

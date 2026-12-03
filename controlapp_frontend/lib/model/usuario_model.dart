@@ -41,6 +41,10 @@ class Usuario {
   final String? conjuntoNit;
   final List<DisponibilidadOperarioPeriodo> disponibilidadPeriodos;
 
+  /// Cursos, examen, fechas y observaciones del operario (null si la
+  /// respuesta no los trae o no es operario).
+  final DatosOperario? datosOperario;
+
   Usuario({
     required this.cedula,
     required this.nombre,
@@ -71,6 +75,7 @@ class Usuario {
     this.conjuntoNombre,
     this.conjuntoNit,
     this.disponibilidadPeriodos = const [],
+    this.datosOperario,
   });
 
   factory Usuario.fromJson(Map<String, dynamic> json) {
@@ -112,6 +117,7 @@ class Usuario {
       patronJornada: json['patronJornada'],
       conjuntoNombre: _primerConjunto(json)?['nombre']?.toString(),
       conjuntoNit: _primerConjunto(json)?['nit']?.toString(),
+      datosOperario: DatosOperario.deJson(json['operario']),
       disponibilidadPeriodos:
           ((json['operario']?['disponibilidadPeriodos'] as List?) ??
                   (json['disponibilidadPeriodos'] as List?) ??
@@ -159,6 +165,49 @@ class Usuario {
       if (tipoFunciones != null && tipoFunciones!.isNotEmpty)
         'tipoFunciones': tipoFunciones,
     };
+  }
+}
+
+/// Lo que el formulario de edición del operario puede cambiar además de las
+/// funciones (`PATCH /gerente/operarios/:id`). Los soportes de los cursos
+/// viven en el expediente laboral.
+class DatosOperario {
+  const DatosOperario({
+    required this.cursoSalvamentoAcuatico,
+    required this.cursoAlturas,
+    required this.examenIngreso,
+    this.fechaIngreso,
+    this.fechaSalida,
+    this.observaciones,
+  });
+
+  final bool cursoSalvamentoAcuatico;
+  final bool cursoAlturas;
+  final bool examenIngreso;
+  final DateTime? fechaIngreso;
+  final DateTime? fechaSalida;
+  final String? observaciones;
+
+  /// Solo si la respuesta trae los interruptores (no todas los traen).
+  static DatosOperario? deJson(Object? valor) {
+    if (valor is! Map || !valor.containsKey('cursoSalvamentoAcuatico')) {
+      return null;
+    }
+    DateTime? fecha(Object? v) {
+      final t = v?.toString() ?? '';
+      if (t.length < 10) return null;
+      return DateTime.tryParse(t.substring(0, 10));
+    }
+
+    final obs = valor['observaciones']?.toString().trim();
+    return DatosOperario(
+      cursoSalvamentoAcuatico: valor['cursoSalvamentoAcuatico'] == true,
+      cursoAlturas: valor['cursoAlturas'] == true,
+      examenIngreso: valor['examenIngreso'] == true,
+      fechaIngreso: fecha(valor['fechaIngreso']),
+      fechaSalida: fecha(valor['fechaSalida']),
+      observaciones: (obs == null || obs.isEmpty) ? null : obs,
+    );
   }
 }
 

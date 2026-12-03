@@ -17,8 +17,12 @@ import 'package:flutter_application_1/pages/tareas_page.dart';
 import 'package:flutter_application_1/pages/commerce_catalog_page.dart';
 import 'package:flutter_application_1/pages/mora_clientes_page.dart';
 import 'package:flutter_application_1/pages/pagos_admin_page.dart';
+import 'package:flutter_application_1/pages/expedientes/expedientes_page.dart';
 import 'package:flutter_application_1/pages/solicitudes_web_page.dart';
 import 'package:flutter_application_1/pages/conjunto_orders_page.dart';
+import 'package:flutter_application_1/pages/comercial/comercial_page.dart';
+import 'package:flutter_application_1/pages/novedades/novedades_page.dart';
+import 'package:flutter_application_1/pages/piscinas/piscinas_page.dart';
 import 'package:flutter_application_1/service/app_constants.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/logout.dart';
@@ -503,6 +507,20 @@ class _JefeOperacionesPageState extends State<JefeOperacionesPage> {
             );
           }),
       ]),
+      _JefeSection('Personal', [
+        if (_can('expedientes.ver'))
+          _JefeTile(
+            'Expedientes laborales',
+            Icons.folder_shared_outlined,
+            Colors.indigo,
+            () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ExpedientesPage()),
+              );
+            },
+          ),
+      ]),
       _JefeSection('Asistencia', [
         if (_can('asistencia.ver'))
           _JefeTile(
@@ -542,6 +560,39 @@ class _JefeOperacionesPageState extends State<JefeOperacionesPage> {
                     conjuntoNombre: conjunto.nombre,
                   ),
                 ),
+              );
+            },
+          ),
+      ]),
+      _JefeSection('Piscinas y comercial', [
+        if (_can('piscinas.ver'))
+          _JefeTile('Piscinas', Icons.pool_outlined, Colors.lightBlue, () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PiscinasPage()),
+            );
+          }),
+        if (_can('cotizaciones.ver') || _can('ordenes_servicio.ver'))
+          _JefeTile(
+            'Cotizaciones y órdenes',
+            Icons.request_quote_outlined,
+            AppTheme.primary,
+            () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ComercialPage()),
+              );
+            },
+          ),
+        if (_can('novedades.ver'))
+          _JefeTile(
+            'Novedades de campo',
+            Icons.report_problem_outlined,
+            Colors.orange,
+            () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const NovedadesPage()),
               );
             },
           ),
