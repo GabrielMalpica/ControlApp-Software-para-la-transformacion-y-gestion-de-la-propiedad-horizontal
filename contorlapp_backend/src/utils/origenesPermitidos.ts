@@ -44,3 +44,14 @@ export function esOrigenLocalDeDesarrollo(origin: string): boolean {
 export function esOrigenPermitido(origin: string): boolean {
   return origenes().has(origin) || esOrigenLocalDeDesarrollo(origin);
 }
+
+/**
+ * Rutas que no pasan por el filtro CORS global: la página pública de una
+ * cotización es HTML servido por esta misma API y su formulario se envía con
+ * `Origin: null` (la página usa `Referrer-Policy: no-referrer`). Un envío de
+ * formulario no necesita CORS, y sin cabeceras CORS otro sitio tampoco puede
+ * leer estas respuestas por fetch. La protege el token del enlace.
+ */
+export function rutaSinCorsGlobal(path: string): boolean {
+  return path.startsWith("/publico/cotizaciones/");
+}

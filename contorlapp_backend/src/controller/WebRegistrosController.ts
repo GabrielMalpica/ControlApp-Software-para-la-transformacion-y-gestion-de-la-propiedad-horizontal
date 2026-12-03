@@ -2,7 +2,11 @@ import type { RequestHandler } from "express";
 import fs from "fs";
 import { z } from "zod";
 import { SolicitudesWebService } from "../services/SolicitudesWebService";
-import { getEvidenciaStream, uploadArchivoWebToDrive } from "../utils/drive_evidencias";
+import {
+  esArchivoDePaginaWeb,
+  getEvidenciaStream,
+  uploadArchivoWebToDrive,
+} from "../utils/drive_evidencias";
 
 const service = new SolicitudesWebService();
 
@@ -120,10 +124,16 @@ export class WebRegistrosController {
   };
 
   // A diferencia de /evidencias/:fileId, este proxy exige rol y permiso:
-  // estos documentos incluyen cedulas y RUT.
+  // estos documentos incluyen cedulas y RUT. Solo sirve archivos de la
+  // carpeta "Página web" de Drive: con otro id (evidencias, comprobantes,
+  // documentos laborales, de esta u otra empresa) responde 404.
   obtenerArchivo: RequestHandler = async (req, res, next) => {
     try {
       const { fileId } = FileIdParamDTO.parse(req.params);
+      if (!(await esArchivoDePaginaWeb(fileId))) {
+        res.status(404).json({ message: "No se pudo obtener el archivo." });
+        return;
+      }
       const { stream, mimeType } = await getEvidenciaStream(fileId);
 
       res.setHeader("Content-Type", mimeType);

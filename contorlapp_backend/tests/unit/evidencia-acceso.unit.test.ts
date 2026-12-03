@@ -11,6 +11,11 @@ jest.mock("../../src/utils/drive_evidencias", () => ({
 jest.mock("../../src/middlewares/tenant.middleware", () => ({
   empresaIdAutenticada: (req: unknown) => mockEmpresaIdAutenticada(req),
 }));
+// Fuentes de los módulos Piscinas/Comercial: vacías salvo en sus propias pruebas.
+const mockBuscarDuenosModulos = jest.fn().mockResolvedValue([]);
+jest.mock("../../src/services/evidenciasModulos", () => ({
+  buscarDuenosModulos: (...args: unknown[]) => mockBuscarDuenosModulos(...args),
+}));
 
 import { EvidenciaController } from "../../src/controller/EvidenciaController";
 import {
@@ -322,6 +327,32 @@ describe("EvidenciaAccesoService: otros dueños y archivos sin dueño", () => {
   });
 });
 
+describe("EvidenciaAccesoService: archivos de los módulos Piscinas y Comercial", () => {
+  const ID_MEDICION = "1Foto_medicion_piscina_cccccccccc";
+  const dueno = (empresaId: string, permisos: string[]) => [
+    {
+      ids: [ID_MEDICION],
+      dueno: { entidad: "MedicionPiscina", id: 7, empresaId, conjuntoId: "C1", piscinaId: 3, permisos },
+    },
+  ];
+
+  test("con el permiso del módulo y el conjunto en alcance se sirve; otra empresa -> 404", async () => {
+    mockBuscarDuenosModulos.mockResolvedValueOnce(dueno("E1", ["piscinas.ver"]));
+    const { service } = crearServicio();
+    await expect(service.autorizar(ID_MEDICION, actor("gerente-1", Rol.gerente))).resolves.toBeUndefined();
+
+    mockBuscarDuenosModulos.mockResolvedValueOnce(dueno("E2", ["piscinas.ver"]));
+    const otro = crearServicio();
+    await esperar404(otro.service.autorizar(ID_MEDICION, actor("gerente-1", Rol.gerente)));
+  });
+
+  test("sin el permiso del módulo -> 404", async () => {
+    mockBuscarDuenosModulos.mockResolvedValueOnce(dueno("E1", ["piscinas.ver"]));
+    const { service } = crearServicio({ permisos: () => new Set<string>() });
+    await esperar404(service.autorizar(ID_MEDICION, actor("admin-1", Rol.administrador)));
+  });
+});
+
 describe("EvidenciaAccesoService: rendimiento", () => {
   test("las fotos pedidas a la vez se buscan en una sola consulta", async () => {
     const db = crearDb();
@@ -355,12 +386,12 @@ describe("EvidenciaAccesoService: rendimiento", () => {
     await service.autorizar(ID_TAREA, actor("gerente-1", Rol.gerente));
     await service.autorizar(ID_TAREA, actor("admin-1", Rol.administrador));
     expect(db.$queryRaw).toHaveBeenCalledTimes(1);
-    expect(cache.datos.get(`evidencia:duenos:v1:${ID_TAREA}`)).toEqual({
-      valor: { tareas: [{ id: 1, conjuntoId: "C1" }], diagnosticos: [], compromisos: [], pedidos: [] },
+    expect(cache.datos.get(`evidencia:duenos:v2:${ID_TAREA}`)).toEqual({
+      valor: { tareas: [{ id: 1, conjuntoId: "C1" }], diagnosticos: [], compromisos: [], pedidos: [], modulos: [] },
       ttl: 600,
     });
     await esperar404(service.autorizar(ID_POSTULACION, actor("gerente-1", Rol.gerente)));
-    expect(cache.datos.get(`evidencia:duenos:v1:${ID_POSTULACION}`)?.ttl).toBe(60);
+    expect(cache.datos.get(`evidencia:duenos:v2:${ID_POSTULACION}`)?.ttl).toBe(60);
   });
 
   test("si la búsqueda falla, el error llega a todos los que esperaban", async () => {
@@ -440,5 +471,23 @@ describe("EvidenciaController.obtener", () => {
     expect(res.status).toHaveBeenCalledWith(304);
     expect(end).toHaveBeenCalled();
     expect(mockGetEvidenciaStream).not.toHaveBeenCalled();
+  });
+
+  test("un documento laboral citado en una tarea responde 404 y no queda en caché", async () => {
+    // La tarea "es dueña" del id (alguien lo pegó como evidencia), pero Drive
+    // lo tiene marcado como documento del expediente: getEvidenciaStream lo
+    // rechaza y el 404 no debe guardarse 30 días en el navegador.
+    jest.spyOn(EvidenciaAccesoService.prototype, "autorizar").mockResolvedValueOnce(undefined);
+    mockGetEvidenciaStream.mockRejectedValueOnce(
+      Object.assign(new Error("No se pudo obtener el archivo."), { status: 404 }),
+    );
+    const res = { setHeader: jest.fn() };
+    const next = jest.fn();
+
+    await new EvidenciaController().obtener(reqDe(ID_TAREA), res as any, next);
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }));
+    expect(res.setHeader).not.toHaveBeenCalledWith("Cache-Control", expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith("ETag", expect.anything());
   });
 });

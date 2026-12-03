@@ -500,6 +500,229 @@ const PERMISSION_CATALOG: PermissionDefinition[] = [
     description:
       "Permite marcar postulaciones de trabajadores como revisadas y borrar las que no sirven (se borra la cuenta en la página y sus documentos pasan a la papelera de Drive).",
   },
+  // Expediente laboral (docs/expediente-laboral.md). Datos sensibles: nunca
+  // para administrador, residente ni operario (PERMISOS_NO_DELEGABLES).
+  {
+    key: "expedientes.ver",
+    module: "expedientes",
+    moduleLabel: "Expedientes laborales",
+    label: "Ver expedientes laborales",
+    description:
+      "Permite consultar los documentos laborales (contrato, afiliaciones, certificados) del personal de roles inferiores, sus versiones y su historial.",
+  },
+  {
+    key: "expedientes.cargar",
+    module: "expedientes",
+    moduleLabel: "Expedientes laborales",
+    label: "Cargar documentos laborales",
+    description: "Permite subir y reemplazar documentos del expediente y corregir sus fechas y observaciones.",
+  },
+  {
+    key: "expedientes.anular",
+    module: "expedientes",
+    moduleLabel: "Expedientes laborales",
+    label: "Anular documentos laborales",
+    description:
+      "Permite anular un documento cargado por error (el archivo se conserva) y consultar los anulados.",
+  },
+  {
+    key: "expedientes.configurar",
+    module: "expedientes",
+    moduleLabel: "Expedientes laborales",
+    label: "Configurar tipos de documento",
+    description: "Permite crear y editar los tipos de documento laboral y cuáles son obligatorios por rol o función.",
+  },
+  // Novedades operativas compartidas por Piscinas y Comercial.
+  {
+    key: "novedades.ver",
+    module: "novedades",
+    moduleLabel: "Novedades operativas",
+    label: "Ver novedades",
+    description: "Permite consultar las novedades de campo reportadas en los conjuntos a su alcance.",
+  },
+  {
+    key: "novedades.reportar",
+    module: "novedades",
+    moduleLabel: "Novedades operativas",
+    label: "Reportar novedades",
+    description: "Permite reportar una novedad (falla, trabajo adicional, condición insegura) con fotos.",
+  },
+  {
+    key: "novedades.gestionar",
+    module: "novedades",
+    moduleLabel: "Novedades operativas",
+    label: "Clasificar y resolver novedades",
+    description:
+      "Permite clasificar una novedad (ordinaria, adicional o de seguridad), pedir su cotización y cerrarla.",
+  },
+  // Módulo 01: Gestión integral de piscinas (docs/piscinas.md).
+  {
+    key: "piscinas.ver",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Ver piscinas",
+    description:
+      "Permite consultar las piscinas, mediciones, alertas y tratamientos de los conjuntos a su alcance.",
+  },
+  {
+    key: "piscinas.gestionar",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Gestionar fichas de piscinas",
+    description: "Permite crear y editar piscinas, zonas de profundidad y ficha técnica, y confirmar el volumen.",
+  },
+  {
+    key: "piscinas.medir",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Registrar mediciones",
+    description: "Permite registrar mediciones de parámetros del agua en las piscinas asignadas.",
+  },
+  {
+    key: "piscinas.configurar",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Configurar parámetros, productos y fórmulas",
+    description:
+      "Permite cambiar rangos de parámetros, productos químicos y fórmulas de dosificación. Cada cambio crea una versión nueva; el historial no se altera.",
+  },
+  {
+    key: "piscinas.aprobar_tratamiento",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Autorizar tratamientos químicos",
+    description: "Permite autorizar los tratamientos que requieren aprobación técnica antes de aplicarse.",
+  },
+  {
+    key: "piscinas.verificar",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Verificar tratamientos",
+    description: "Permite verificar la efectividad de un tratamiento y cerrar sus alertas.",
+  },
+  {
+    key: "piscinas.restringir",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Restringir y reabrir piscinas",
+    description: "Permite restringir o cerrar una piscina por condiciones inseguras y autorizar su reapertura.",
+  },
+  {
+    key: "piscinas.laboratorio",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Gestionar resultados de laboratorio",
+    description: "Permite registrar y revisar análisis fisicoquímicos y microbiológicos con su informe original.",
+  },
+  {
+    key: "piscinas.informes",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Generar informes de piscinas",
+    description: "Permite generar los informes mensuales por piscina, por cliente y el informe interno.",
+  },
+  {
+    key: "piscinas.cliente_ver",
+    module: "piscinas",
+    moduleLabel: "Piscinas",
+    label: "Consultar sus piscinas (cliente)",
+    description:
+      "Permite al administrador ver el estado de las piscinas de sus conjuntos, sus mediciones y el informe mensual, sin datos internos.",
+  },
+  // Módulo 02: Cotizaciones y órdenes de servicio (docs/comercial.md).
+  {
+    key: "cotizaciones.ver",
+    module: "cotizaciones",
+    moduleLabel: "Cotizaciones",
+    label: "Ver cotizaciones",
+    description: "Permite consultar cotizaciones, solicitudes y el directorio de clientes y prospectos.",
+  },
+  {
+    key: "cotizaciones.crear",
+    module: "cotizaciones",
+    moduleLabel: "Cotizaciones",
+    label: "Crear y editar borradores",
+    description: "Permite crear cotizaciones, editar borradores, duplicarlas y registrar prospectos.",
+  },
+  {
+    key: "cotizaciones.costos_ver",
+    module: "cotizaciones",
+    moduleLabel: "Cotizaciones",
+    label: "Ver costos internos y márgenes",
+    description:
+      "Permite ver y editar los costos internos, la utilidad y el margen. Nunca salen en el documento ni en el enlace del cliente.",
+  },
+  {
+    key: "cotizaciones.autorizar",
+    module: "cotizaciones",
+    moduleLabel: "Cotizaciones",
+    label: "Autorizar cotizaciones y descuentos",
+    description: "Permite autorizar descuentos y cotizaciones que requieren revisión interna antes del envío.",
+  },
+  {
+    key: "cotizaciones.emitir",
+    module: "cotizaciones",
+    moduleLabel: "Cotizaciones",
+    label: "Emitir, reemitir y anular",
+    description: "Permite emitir versiones al cliente, reemitirlas, anularlas y registrar envíos.",
+  },
+  {
+    key: "cotizaciones.aprobacion_registrar",
+    module: "cotizaciones",
+    moduleLabel: "Cotizaciones",
+    label: "Registrar la respuesta del cliente",
+    description: "Permite registrar la aprobación o el rechazo del cliente con su soporte.",
+  },
+  {
+    key: "comercial.configurar",
+    module: "comercial",
+    moduleLabel: "Configuración comercial",
+    label: "Configurar líneas, catálogo e impuestos",
+    description:
+      "Permite cambiar líneas de negocio, el catálogo de servicios y los tratamientos tributarios (AIU e IVA) validados por contabilidad.",
+  },
+  {
+    key: "ordenes_servicio.ver",
+    module: "ordenes_servicio",
+    moduleLabel: "Órdenes de servicio",
+    label: "Ver órdenes de servicio",
+    description: "Permite consultar las órdenes de servicio y su programación.",
+  },
+  {
+    key: "ordenes_servicio.crear",
+    module: "ordenes_servicio",
+    moduleLabel: "Órdenes de servicio",
+    label: "Preparar órdenes",
+    description: "Permite preparar la orden de servicio de una cotización aprobada.",
+  },
+  {
+    key: "ordenes_servicio.programar",
+    module: "ordenes_servicio",
+    moduleLabel: "Órdenes de servicio",
+    label: "Programar y reprogramar",
+    description: "Permite asignar personal, fechas, actividades y recursos, emitir la orden y reprogramarla con motivo.",
+  },
+  {
+    key: "ordenes_servicio.cancelar",
+    module: "ordenes_servicio",
+    moduleLabel: "Órdenes de servicio",
+    label: "Cancelar órdenes",
+    description: "Permite cancelar órdenes con motivo; libera sus tareas y reservas.",
+  },
+  {
+    key: "ordenes_servicio.verificar",
+    module: "ordenes_servicio",
+    moduleLabel: "Órdenes de servicio",
+    label: "Verificar y cerrar",
+    description: "Permite verificar la ejecución, confirmar la entrega al cliente y cerrar la orden.",
+  },
+  {
+    key: "ordenes_servicio.facturacion",
+    module: "ordenes_servicio",
+    moduleLabel: "Órdenes de servicio",
+    label: "Solicitar facturación",
+    description: "Permite crear la solicitud de facturación y registrar el número de la factura emitida en el sistema externo.",
+  },
 ];
 
 const ALL_PERMISSION_KEYS = new Set(PERMISSION_CATALOG.map((item) => item.key));
@@ -552,11 +775,38 @@ const PERMISSIONS_THAT_GRANT_ACCESS: Readonly<Record<string, readonly string[]>>
   "comercio.pedidos.ver": ["comercio.pedidos.gestionar"],
   "comercio.mora.ver": ["comercio.mora.gestionar"],
   "web.solicitudes.ver": ["web.solicitudes.gestionar"],
+  "expedientes.ver": ["expedientes.cargar", "expedientes.anular"],
   "asistencia.ver": [
     "asistencia.registrar_manual",
     "asistencia.qr.gestionar",
     "asistencia.turnos_extra.gestionar",
     "asistencia.exportar",
+  ],
+  "novedades.ver": ["novedades.reportar", "novedades.gestionar"],
+  "piscinas.ver": [
+    "piscinas.gestionar",
+    "piscinas.medir",
+    "piscinas.configurar",
+    "piscinas.aprobar_tratamiento",
+    "piscinas.verificar",
+    "piscinas.restringir",
+    "piscinas.laboratorio",
+    "piscinas.informes",
+  ],
+  "cotizaciones.ver": [
+    "cotizaciones.crear",
+    "cotizaciones.costos_ver",
+    "cotizaciones.autorizar",
+    "cotizaciones.emitir",
+    "cotizaciones.aprobacion_registrar",
+    "comercial.configurar",
+  ],
+  "ordenes_servicio.ver": [
+    "ordenes_servicio.crear",
+    "ordenes_servicio.programar",
+    "ordenes_servicio.cancelar",
+    "ordenes_servicio.verificar",
+    "ordenes_servicio.facturacion",
   ],
 };
 
@@ -586,6 +836,7 @@ const DEFAULT_PERMISSIONS_BY_ROLE: Record<Rol, Set<string>> = {
     "comercio.pedidos.gestionar",
     "asistencia.ver",
     "asistencia.qr.gestionar",
+    "piscinas.cliente_ver",
   ]),
   [Rol.jefe_operaciones]: new Set([
     "conjuntos.ver",
@@ -635,6 +886,35 @@ const DEFAULT_PERMISSIONS_BY_ROLE: Record<Rol, Set<string>> = {
     "comercio.mora.gestionar",
     "web.solicitudes.ver",
     "web.solicitudes.gestionar",
+    // Expediente laboral: ve y carga; anular y configurar quedan en el gerente.
+    "expedientes.ver",
+    "expedientes.cargar",
+    // Piscinas y comercial: todo menos la configuración tributaria, que por
+    // defecto queda solo en el gerente (se puede delegar en la matriz).
+    "novedades.ver",
+    "novedades.reportar",
+    "novedades.gestionar",
+    "piscinas.ver",
+    "piscinas.gestionar",
+    "piscinas.medir",
+    "piscinas.configurar",
+    "piscinas.aprobar_tratamiento",
+    "piscinas.verificar",
+    "piscinas.restringir",
+    "piscinas.laboratorio",
+    "piscinas.informes",
+    "cotizaciones.ver",
+    "cotizaciones.crear",
+    "cotizaciones.costos_ver",
+    "cotizaciones.autorizar",
+    "cotizaciones.emitir",
+    "cotizaciones.aprobacion_registrar",
+    "ordenes_servicio.ver",
+    "ordenes_servicio.crear",
+    "ordenes_servicio.programar",
+    "ordenes_servicio.cancelar",
+    "ordenes_servicio.verificar",
+    "ordenes_servicio.facturacion",
   ]),
   [Rol.supervisor]: new Set([
     "asistencia.marcar",
@@ -659,6 +939,15 @@ const DEFAULT_PERMISSIONS_BY_ROLE: Record<Rol, Set<string>> = {
     "asistencia.ver",
     "asistencia.registrar_manual",
     "asistencia.turnos_extra.gestionar",
+    "piscinas.ver",
+    "piscinas.medir",
+    "piscinas.verificar",
+    "ordenes_servicio.ver",
+    "ordenes_servicio.programar",
+    "ordenes_servicio.verificar",
+    "novedades.ver",
+    "novedades.reportar",
+    "novedades.gestionar",
   ]),
   [Rol.operario]: new Set([
     "tareas.ver",
@@ -668,10 +957,29 @@ const DEFAULT_PERMISSIONS_BY_ROLE: Record<Rol, Set<string>> = {
     "mapa_areas.ver",
     "cumpleanos.ver",
     "asistencia.marcar",
+    "piscinas.medir",
+    "novedades.reportar",
   ]),
   [Rol.residente]: new Set([
   ]),
 };
+
+/**
+ * Permisos que la matriz nunca puede dar a ciertos roles (prefijos). Los
+ * documentos laborales son datos sensibles del personal: el cliente
+ * (administrador), el residente y el operario no los ven aunque alguien
+ * active el interruptor. Se aplica al guardar la matriz y al calcular los
+ * permisos efectivos (por si la tabla se tocó a mano).
+ */
+const PERMISOS_NO_DELEGABLES: Readonly<Partial<Record<Rol, readonly string[]>>> = {
+  [Rol.administrador]: ["expedientes."],
+  [Rol.residente]: ["expedientes."],
+  [Rol.operario]: ["expedientes."],
+};
+
+function esPermisoBloqueado(role: Rol, permission: string): boolean {
+  return (PERMISOS_NO_DELEGABLES[role] ?? []).some((prefijo) => permission.startsWith(prefijo));
+}
 
 function normalizeRole(value: string | Rol | null | undefined): Rol | null {
   const role = String(value ?? "").trim().toLowerCase();
@@ -680,12 +988,14 @@ function normalizeRole(value: string | Rol | null | undefined): Rol | null {
 
 /** Permisos efectivos: los del rol por defecto con las excepciones guardadas de la empresa. */
 function aplicarOverrides(
+  role: Rol,
   defaults: ReadonlySet<string>,
   overrides: ReadonlyArray<{ permiso: string; permitido: boolean }>,
 ): Set<string> {
   const effective = new Set(defaults);
   for (const override of overrides) {
     if (!PermissionService.isValidPermission(override.permiso)) continue;
+    if (override.permitido && esPermisoBloqueado(role, override.permiso)) continue;
     if (override.permitido) {
       effective.add(override.permiso);
     } else {
@@ -733,6 +1043,11 @@ export class PermissionService {
         effectivePermissions.has(grant),
       );
     });
+  }
+
+  /** ¿La matriz puede darle este permiso a este rol? */
+  static isPermissionBlockedForRole(role: Rol, permission: string): boolean {
+    return esPermisoBloqueado(role, permission);
   }
 
   static defaultPermissionsForRole(role: Rol): Set<string> {
@@ -847,7 +1162,7 @@ export class PermissionService {
       throw error;
     }
 
-    return aplicarOverrides(defaults, overrides);
+    return aplicarOverrides(normalizedRole, defaults, overrides);
   }
 
   async getEffectivePermissionsForUser(params: {
@@ -892,11 +1207,19 @@ export class PermissionService {
       modules.get(item.module)?.permissions.push({ ...item });
     }
 
+    // Interruptores que la pantalla debe mostrar bloqueados (no delegables).
+    const bloqueados: Record<string, string[]> = {};
+    for (const role of ROLE_ORDER) {
+      const keys = PERMISSION_CATALOG.filter((item) => esPermisoBloqueado(role, item.key)).map((item) => item.key);
+      if (keys.length) bloqueados[role] = keys;
+    }
+
     return {
       roles: ROLE_ORDER,
       managedRoles: MANAGED_ROLE_ORDER,
       modules: [...modules.values()],
       matrix,
+      bloqueados,
     };
   }
 
@@ -914,6 +1237,20 @@ export class PermissionService {
     }
 
     const uniqueRoles = [...new Set(payloadRoles)];
+
+    for (const role of uniqueRoles) {
+      for (const [permiso, valor] of Object.entries(input[role] ?? {})) {
+        if (valor === true && esPermisoBloqueado(role, permiso)) {
+          const etiqueta = PERMISSION_CATALOG.find((item) => item.key === permiso)?.label ?? permiso;
+          throw Object.assign(
+            new Error(
+              `"${etiqueta}" no se puede dar al rol ${role}: los documentos laborales son solo para el equipo interno de la empresa.`,
+            ),
+            { status: 400 },
+          );
+        }
+      }
+    }
 
     await this.prisma.$transaction(async (tx) => {
       let overridesAntes: Array<{ rol: string; permiso: string; permitido: boolean }> = [];
@@ -948,6 +1285,7 @@ export class PermissionService {
         const defaults = PermissionService.defaultPermissionsForRole(role);
         const roleMatrix = input[role] ?? {};
         const efectivosAntes = aplicarOverrides(
+          role,
           defaults,
           overridesAntes.filter((override) => override.rol === role),
         );

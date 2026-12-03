@@ -47,4 +47,25 @@ export const DECISIONES_POR_MODULO: Record<string, DecisionModulo> = {
   asistencia: { expuesto: true, motivo: "Lectura y novedades manuales. El marcaje por QR es presencial y nunca se automatiza." },
   comercio: { expuesto: false, motivo: "Pedidos, pagos y mora: fuera del MCP." },
   web: { expuesto: false, motivo: "Postulaciones con documentos de identidad: nunca por MCP." },
+  expedientes: {
+    expuesto: false,
+    motivo:
+      "Contratos, cédulas, afiliaciones y certificados del personal son datos personales y sensibles: nunca por MCP, ni siquiera el resumen de cumplimiento (docs/expediente-laboral.md).",
+  },
+  novedades: {
+    expuesto: false,
+    motivo: "Llevan fotos de campo y su clasificación decide cargos y seguridad: quedan en la app. Candidato futuro: lectura de novedades abiertas.",
+  },
+  piscinas: {
+    expuesto: false,
+    motivo:
+      "Dosis, autorizaciones químicas y reaperturas tienen consecuencias sanitarias y exigen responsable humano en la app. Candidato futuro: lectura del estado y alertas (docs/piscinas.md).",
+  },
+  cotizaciones: { expuesto: false, motivo: "Precios, impuestos y aprobaciones comerciales son dinero: bloqueado (docs/comercial.md)." },
+  comercial: { expuesto: false, motivo: "Configuración tributaria y de catálogo: solo en la app (dinero)." },
+  ordenes_servicio: {
+    expuesto: false,
+    motivo:
+      "Mueven personas y tareas con alcance contratado, y la facturación es dinero. Candidato futuro: lectura de órdenes programadas sin valores (docs/comercial.md).",
+  },
 };

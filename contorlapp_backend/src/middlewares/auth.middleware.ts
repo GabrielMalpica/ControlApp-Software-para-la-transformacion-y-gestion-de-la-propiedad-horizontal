@@ -52,6 +52,12 @@ function isPublicRequest(method: string, path: string): boolean {
   // por si solo: se verifica por API).
   if (method === "POST" && path === "/commerce/webhooks/factus-pay") return true;
 
+  // Enlace de consulta y aceptación de cotizaciones: el cliente no tiene cuenta.
+  // Lo autentica la posesión del token (256 bits, se guarda solo su hash, vence
+  // con la cotización y se revoca al reemitir o anular); ver
+  // src/services/comercial/EnlaceCotizacionService.ts.
+  if (path.startsWith("/publico/cotizaciones/") && (method === "GET" || method === "POST")) return true;
+
   // Plugin controlapp-factus-pay de la tienda (cobros, saldos de servicios y
   // consulta de mora): se autentica con HMAC + nonce (ver requirePagosWooHmac
   // en cada ruta de Commerce.ts), no con un JWT.

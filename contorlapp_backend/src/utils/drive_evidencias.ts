@@ -52,7 +52,7 @@ export function buildEvidenciaFileName(params: {
 let driveClient: ReturnType<typeof google.drive> | null = null;
 let driveClientCredentials: string | null = null;
 
-function getDrive() {
+export function getDrive() {
   if (!process.env.GOOGLE_CREDENTIALS) {
     throw new Error("GOOGLE_CREDENTIALS no está definida");
   }
@@ -122,6 +122,7 @@ const carpetasCache = new Map<string, { id: Promise<string>; expira: number }>()
 /** Olvida las carpetas guardadas (pruebas con un Drive simulado que se vacía). */
 export function vaciarCacheCarpetasDrive() {
   carpetasCache.clear();
+  carpetasCasoWebCache.clear();
 }
 
 function carpeta(drive: any, parentId: string, name: string): Promise<string> {
@@ -167,12 +168,21 @@ export async function uploadEvidenciaToDrive(params: {
   return `https://drive.google.com/file/d/${fileId}/view`;
 }
 
-/** Sube un archivo a raiz/segmento1/segmento2/... (creando las carpetas que falten) y devuelve su id. */
-async function subirEnCarpetas(
+/**
+ * Sube un archivo a raiz/segmento1/segmento2/... (creando las carpetas que
+ * falten) y devuelve su id. `appProperties` quedan en el archivo y solo las ve
+ * esta aplicación (p. ej. la marca de los documentos laborales).
+ */
+export async function subirEnCarpetas(
   drive: ReturnType<typeof getDrive>,
   rootId: string,
   segmentos: string[],
-  archivo: { filePath: string; fileName: string; mimeType: string },
+  archivo: {
+    filePath: string;
+    fileName: string;
+    mimeType: string;
+    appProperties?: Record<string, string>;
+  },
 ): Promise<string> {
   const subir = async () => {
     let parentId = rootId;
@@ -183,6 +193,7 @@ async function subirEnCarpetas(
       requestBody: {
         name: safeName(archivo.fileName),
         parents: [parentId],
+        ...(archivo.appProperties ? { appProperties: archivo.appProperties } : {}),
       },
       media: {
         mimeType: archivo.mimeType,
@@ -243,6 +254,80 @@ export async function uploadArchivoWebToDrive(params: {
   return { fileId };
 }
 
+function raizArchivosWeb(): string | null {
+  return process.env.DRIVE_REGISTROS_ROOT_ID?.trim() || process.env.DRIVE_EVIDENCIAS_ROOT_ID?.trim() || null;
+}
+
+// Ids de raiz/Página web/{caso}. Se buscan sin crear nada (una consulta no
+// debe dejar carpetas vacías) y se recuerdan un rato, como las demás carpetas.
+const carpetasCasoWebCache = new Map<string, { ids: Promise<Set<string>>; expira: number }>();
+
+function idsCarpetasCasoWeb(drive: any, rootId: string): Promise<Set<string>> {
+  const hit = carpetasCasoWebCache.get(rootId);
+  if (hit && hit.expira > Date.now()) return hit.ids;
+  const ids = (async () => {
+    const out = new Set<string>();
+    const paginaWeb = await findFolderByName(drive, rootId, CARPETA_DRIVE_PAGINA_WEB);
+    if (!paginaWeb) return out;
+    for (const nombre of Object.values(CARPETAS_CASO_WEB)) {
+      const id = await findFolderByName(drive, paginaWeb, nombre);
+      if (id) out.add(id);
+    }
+    return out;
+  })();
+  carpetasCasoWebCache.set(rootId, { ids, expira: Date.now() + CARPETAS_TTL_MS });
+  ids.catch(() => carpetasCasoWebCache.delete(rootId));
+  return ids;
+}
+
+async function padresDe(drive: any, fileId: string): Promise<string[]> {
+  const res = await drive.files.get({ fileId, fields: "id, parents" });
+  return (res.data?.parents as string[] | undefined) ?? [];
+}
+
+/**
+ * ¿El archivo es un documento de los formularios de la página web? Solo si
+ * está en raiz/Página web/{caso}/{carpeta}/ (lo que deja
+ * `uploadArchivoWebToDrive`). Así el proxy de "Solicitudes de la web" no sirve
+ * evidencias de tareas, comprobantes ni documentos laborales aunque alguien
+ * conozca su id. Un archivo que no existe o no se puede leer da false.
+ */
+export async function esArchivoDePaginaWeb(fileId: string): Promise<boolean> {
+  const rootId = raizArchivosWeb();
+  if (!rootId) return false;
+  const drive = getDrive();
+  try {
+    const casos = await idsCarpetasCasoWeb(drive, rootId);
+    if (casos.size === 0) return false;
+    const carpetasDelArchivo = await padresDe(drive, fileId);
+    for (const carpetaArchivo of carpetasDelArchivo) {
+      const abuelos = await padresDe(drive, carpetaArchivo);
+      if (abuelos.some((id) => casos.has(id))) return true;
+    }
+    return false;
+  } catch (err) {
+    if (esNoEncontrado(err)) return false;
+    throw err;
+  }
+}
+
+/** Propiedad privada (appProperties) con la que ControlApp marca sus archivos. */
+export const PROPIEDAD_ARCHIVO_CONTROLAPP = "controlapp";
+/** Valor de la marca en los documentos del expediente laboral. */
+export const MARCA_ARCHIVO_EXPEDIENTE = "expediente";
+
+export function esArchivoDeExpediente(appProperties: unknown): boolean {
+  if (!appProperties || typeof appProperties !== "object") return false;
+  return (appProperties as Record<string, unknown>)[PROPIEDAD_ARCHIVO_CONTROLAPP] === MARCA_ARCHIVO_EXPEDIENTE;
+}
+
+/** 404 sin decir si el archivo existe (mismo trato que un id desconocido). */
+function archivoNoDisponible(): Error & { status: number } {
+  const error = new Error("No se pudo obtener el archivo.") as Error & { status: number };
+  error.status = 404;
+  return error;
+}
+
 /**
  * Descarga el binario de una evidencia directamente desde Drive usando la
  * cuenta de servicio. El scope es "drive.file", así que la cuenta solo puede
@@ -259,8 +344,11 @@ export async function getEvidenciaStream(fileId: string) {
 
   const meta = await drive.files.get({
     fileId,
-    fields: "id, name, mimeType",
+    fields: "id, name, mimeType, appProperties",
   });
+  // Un documento laboral solo sale por /expedientes, que revisa sus permisos:
+  // ni /evidencias ni el proxy de la web lo sirven aunque una tarea lo cite.
+  if (esArchivoDeExpediente(meta.data.appProperties)) throw archivoNoDisponible();
 
   const media = await drive.files.get(
     { fileId, alt: "media" },
@@ -275,20 +363,24 @@ export async function getEvidenciaStream(fileId: string) {
 }
 
 /**
- * Descarga una evidencia completa en memoria. A diferencia de
- * `getEvidenciaStream` no consulta los metadatos (una llamada menos por foto)
- * y corta con timeout: los informes piden muchas fotos y una sola colgada no
- * debe frenar todo el PDF.
+ * Descarga una evidencia completa en memoria. Corta con timeout: los informes
+ * piden muchas fotos y una sola colgada no debe frenar todo el PDF.
  */
 export async function getEvidenciaBuffer(
   fileId: string,
   timeoutMs = 20_000,
 ): Promise<Buffer> {
   const drive = getDrive();
-  const res = await drive.files.get(
-    { fileId, alt: "media" },
-    { responseType: "arraybuffer", timeout: timeoutMs },
-  );
+  // La marca se consulta a la vez que la descarga: el informe no espera más,
+  // pero un documento laboral citado en una tarea nunca llega al PDF.
+  const [meta, res] = await Promise.all([
+    drive.files.get({ fileId, fields: "appProperties" }, { timeout: timeoutMs }),
+    drive.files.get(
+      { fileId, alt: "media" },
+      { responseType: "arraybuffer", timeout: timeoutMs },
+    ),
+  ]);
+  if (esArchivoDeExpediente(meta.data.appProperties)) throw archivoNoDisponible();
   return Buffer.from(res.data as ArrayBuffer);
 }
 

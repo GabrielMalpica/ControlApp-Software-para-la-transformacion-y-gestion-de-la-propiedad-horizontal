@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "../db/prisma";
 import { InventarioService } from "../services/InventarioServices";
 import { ConjuntoService } from "../services/ConjuntoServices";
+import { reservasActivas } from "../services/insumos/reservasInsumo";
 import { decToNumber } from "../utils/decimal";
 import { extraerActorAuditoriaConNombre } from "../utils/auditoria";
 
@@ -79,7 +80,7 @@ export class InventarioController {
         categoria: q.categoria,
       });
 
-      res.json(out); // ✅ objetos listos para UI
+      res.json(await conReservas(nit, out)); // ✅ objetos listos para UI
     } catch (err) {
       next(err);
     }
@@ -348,4 +349,20 @@ export class InventarioController {
       next(err);
     }
   };
+}
+
+/**
+ * Agrega `reservado` a los insumos que tienen reservas (tratamientos de
+ * piscina autorizados sin aplicar y recursos RESERVADOS de órdenes de
+ * servicio, ver services/insumos/reservasInsumo.ts). Los demás quedan igual.
+ */
+async function conReservas<T extends { insumoId: number }>(nit: string, items: T[]): Promise<Array<T & { reservado?: number }>> {
+  if (!items.length) return items;
+  const conjunto = await prisma.conjunto.findUnique({ where: { nit }, select: { empresaId: true } });
+  if (!conjunto?.empresaId) return items;
+  const { reservas } = await reservasActivas(prisma, conjunto.empresaId, { conjuntoIds: [nit], insumoIds: items.map((i) => i.insumoId) });
+  if (!reservas.length) return items;
+  const porInsumo = new Map<number, number>();
+  for (const r of reservas) porInsumo.set(r.insumoId, (porInsumo.get(r.insumoId) ?? 0) + r.cantidad.toNumber());
+  return items.map((i) => (porInsumo.has(i.insumoId) ? { ...i, reservado: Math.round(porInsumo.get(i.insumoId)! * 10000) / 10000 } : i));
 }

@@ -10,7 +10,9 @@ import { ListarUsuariosDTO, UsuarioIdParam } from "../model/Gerente";
 import { extraerActorAuditoriaConNombre } from "../utils/auditoria";
 import { alcanceConjuntos } from "../aplicacion/alcanceConjuntos";
 import { empresaIdAutenticada } from "../middlewares/tenant.middleware";
-import { PlanillaPersonalService } from "../services/PlanillaPersonalService";
+import { adjuntarExpedientePlanilla, PlanillaPersonalService } from "../services/PlanillaPersonalService";
+import { ExpedienteLaboralService } from "../services/ExpedienteLaboralService";
+import { actorDesdeRequest, actorTienePermiso } from "./actorModulo";
 
 // â”€â”€ Schemas de params simples â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const IdParam = z.object({ id: z.coerce.number().int().positive() });
@@ -203,6 +205,16 @@ export class GerenteController {
         alcance,
         conjuntoId,
       });
+      // Columna "Expediente": solo con permiso y solo de quienes se pueden ver
+      // (empresa y jerarquía); para el resto queda en null.
+      const actor = await actorDesdeRequest(req);
+      if (await actorTienePermiso(actor, "expedientes.ver")) {
+        const resumenes = await new ExpedienteLaboralService(prisma, actor).resumenesPara(
+          filas.map((f) => f.cedula),
+        );
+        res.json(adjuntarExpedientePlanilla(filas, resumenes));
+        return;
+      }
       res.json(filas);
     } catch (err) {
       next(err);

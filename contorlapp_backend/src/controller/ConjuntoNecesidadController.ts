@@ -3,6 +3,8 @@ import { RequestHandler } from "express";
 import { z } from "zod";
 import { prisma } from "../db/prisma";
 import { ConjuntoNecesidadService } from "../services/ConjuntoNecesidadService";
+import { advertenciaPlazaSalvavidas } from "../services/expediente/integracionUsuarios";
+import { actorDesdeRequest, actorTienePermiso } from "./actorModulo";
 import { extraerActorAuditoriaConNombre } from "../utils/auditoria";
 
 const NitSchema = z.object({ nit: z.string().min(3) });
@@ -103,7 +105,12 @@ export class ConjuntoNecesidadController {
       const actor = await extraerActorAuditoriaConNombre(req);
       const service = new ConjuntoNecesidadService(prisma, conjuntoId, actor);
       const data = await service.asignarOperario(necesidadId, req.body);
-      res.json(data);
+      // Plaza de salvavidas sin curso vigente: se avisa (no se bloquea), y
+      // solo a quien puede ver expedientes laborales.
+      const advertencia = (await actorTienePermiso(await actorDesdeRequest(req), "expedientes.ver"))
+        ? await advertenciaPlazaSalvavidas(prisma, data)
+        : null;
+      res.json(advertencia ? { ...data, advertencias: [advertencia] } : data);
     } catch (err) {
       next(err);
     }

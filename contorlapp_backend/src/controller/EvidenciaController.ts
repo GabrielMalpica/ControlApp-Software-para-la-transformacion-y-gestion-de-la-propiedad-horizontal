@@ -51,15 +51,21 @@ export class EvidenciaController {
       // navegador lo guarda 30 días y, si pregunta de nuevo, se le responde
       // 304 sin volver a bajarlo de Drive (cada descarga tarda ~0,6 s).
       const etag = `"ev-${fileId}"`;
-      res.setHeader("Cache-Control", "private, max-age=2592000, immutable");
-      res.setHeader("ETag", etag);
+      const ponerCache = () => {
+        res.setHeader("Cache-Control", "private, max-age=2592000, immutable");
+        res.setHeader("ETag", etag);
+      };
       if (String(req.headers?.["if-none-match"] ?? "").split(/\s*,\s*/).includes(etag)) {
+        ponerCache();
         res.status(304).end();
         return;
       }
 
+      // Las cabeceras de caché van después de leer Drive: un error (archivo
+      // borrado, documento laboral, Drive caído) no debe quedar guardado 30 días.
       const { stream, mimeType } = await getEvidenciaStream(fileId);
 
+      ponerCache();
       res.setHeader("Content-Type", mimeType);
 
       stream.on("error", (err) => {

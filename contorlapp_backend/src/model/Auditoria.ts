@@ -15,6 +15,14 @@ export const ModuloAuditoria = {
   PERSONAL: "PERSONAL",
   /** Cambios de rol, matriz de permisos e intentos de gestión rechazados. */
   SEGURIDAD: "SEGURIDAD",
+  /** Módulo 01: fichas, volumen, rangos, fórmulas, tratamientos y estado operativo de piscinas. */
+  PISCINAS: "PISCINAS",
+  /** Módulo 02: clientes comerciales, cotizaciones, órdenes de servicio y facturación. */
+  COMERCIAL: "COMERCIAL",
+  /** Base compartida: sede técnica, novedades operativas y proveedores. */
+  OPERACION: "OPERACION",
+  /** Costos unitarios de los insumos del catálogo (CostoInsumo). */
+  INVENTARIO: "INVENTARIO",
 } as const;
 
 export type ModuloAuditoria = (typeof ModuloAuditoria)[keyof typeof ModuloAuditoria];
@@ -29,6 +37,13 @@ export const EntidadAuditoria = {
   USUARIO: "Usuario",
   OPERARIO: "Operario",
   PERMISOS_ROL: "PermisoRol",
+  CONJUNTO: "Conjunto",
+  CLIENTE_COMERCIAL: "ClienteComercial",
+  NOVEDAD_OPERATIVA: "NovedadOperativa",
+  PROVEEDOR: "Proveedor",
+  /** Documentos del expediente laboral; entidadId = cédula de la persona. */
+  EXPEDIENTE_LABORAL: "ExpedienteLaboral",
+  TIPO_DOCUMENTO_LABORAL: "TipoDocumentoLaboral",
 } as const;
 
 export type EntidadAuditoria = (typeof EntidadAuditoria)[keyof typeof EntidadAuditoria];
@@ -65,6 +80,11 @@ export const AccionAuditoria = {
   TRASLADAR: "TRASLADAR",
   ACTUALIZAR_PERMISOS: "ACTUALIZAR_PERMISOS",
   GESTION_DENEGADA: "GESTION_DENEGADA",
+  // Expediente laboral
+  ANULAR: "ANULAR",
+  PURGAR: "PURGAR",
+  CONSULTAR_DOCUMENTO: "CONSULTAR_DOCUMENTO",
+  DESCARGAR_DOCUMENTO: "DESCARGAR_DOCUMENTO",
 } as const;
 
 export type AccionAuditoria = (typeof AccionAuditoria)[keyof typeof AccionAuditoria];

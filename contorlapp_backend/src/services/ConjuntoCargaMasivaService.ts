@@ -46,6 +46,7 @@ import {
   normalizeLocationPart,
 } from "../utils/excelParsing";
 import { validarProgramacionFrecuencia } from "../utils/preventivaProgramacion";
+import { registrarEnlacesDeOperario } from "./expediente/soportesHeredados";
 import { DefinicionTareaPreventivaService } from "./DefinicionTareaPreventivaService";
 
 type PrismaWriteClient = PrismaClient | Prisma.TransactionClient;
@@ -1138,6 +1139,15 @@ export class ConjuntoCargaMasivaService {
             })),
           },
         },
+      });
+      // Los enlaces de soportes también quedan en el expediente laboral
+      // (como enlaces heredados, por actualizar). Ver soportesHeredados.ts.
+      await registrarEnlacesDeOperario(tx, {
+        empresaId,
+        usuarioId: row.cedula,
+        enlaces: row,
+        origen: "CARGA_MASIVA",
+        nombrePersona: row.nombre,
       });
     }
   }

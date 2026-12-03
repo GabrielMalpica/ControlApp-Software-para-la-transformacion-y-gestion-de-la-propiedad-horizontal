@@ -78,8 +78,12 @@ export const CrearOperarioDTO = z.object({
 });
 
 /**
- * Edicion rapida (PATCH /gerente/operarios/:id). Hoy el servicio aplica nombre,
- * correo y funciones; la empresa, el rol, el estado y la contrasena se rechazan.
+ * Edicion rapida (PATCH /gerente/operarios/:id). El servicio aplica nombre,
+ * correo, funciones, cursos/examen, fechas de ingreso, retiro y vacaciones y
+ * observaciones; un curso con soporte vigente en el expediente laboral no se
+ * apaga aqui (409). Las urlEvidencia* heredadas se ignoran (el soporte va en
+ * el expediente) y los periodos de disponibilidad van por la edicion completa.
+ * La empresa, el rol, el estado y la contrasena se rechazan.
  */
 export const EditarOperarioDTO = z.object({
   nombre: EditarUsuarioDTO.shape.nombre,

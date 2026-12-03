@@ -40,10 +40,32 @@ function fileFilter(
   cb(null, true);
 }
 
+/**
+ * Cambia el error de tamaño de multer por un 413 que dice el tope de esta
+ * subida (cada middleware tiene el suyo; el mensaje global no puede saberlo).
+ */
+function conTopeDeTamano(handler: RequestHandler, maxMb: number, sujeto: string): RequestHandler {
+  return (req, res, next) => {
+    handler(req, res, (error?: unknown) => {
+      if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+        next({
+          ok: false,
+          status: 413,
+          code: "LIMIT_FILE_SIZE",
+          message: `${sujeto} supera el tamaño máximo permitido de ${maxMb} MB.`,
+        });
+        return;
+      }
+      next(error);
+    });
+  };
+}
+
+const MAX_EVIDENCIA_MB = 10;
 const baseUpload = multer({
   storage,
   fileFilter,
-  limits: { fileSize: 10 * 1024 * 1024, files: 10 },
+  limits: { fileSize: MAX_EVIDENCIA_MB * 1024 * 1024, files: 10 },
 });
 
 function uploadedFiles(req: Express.Request): Express.Multer.File[] {
@@ -93,9 +115,10 @@ export function matchesDeclaredType(file: Express.Multer.File, bytes: Buffer): b
   return false;
 }
 
+const MAX_IMAGEN_MEMORIA_MB = 10;
 const imageMemoryUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  limits: { fileSize: MAX_IMAGEN_MEMORIA_MB * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || "").toLowerCase();
     const valid =
@@ -118,6 +141,7 @@ const validateImageBuffer: RequestHandler = (req, _res, next) => {
   next(new Error("El contenido del mapa no coincide con una imagen JPG o PNG valida."));
 };
 
+const MAX_FOTO_INVENTARIO_MB = 5;
 const inventoryPhotoUpload = multer({
   storage,
   fileFilter: (_req, file, cb) => {
@@ -131,7 +155,7 @@ const inventoryPhotoUpload = multer({
     }
     cb(null, true);
   },
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  limits: { fileSize: MAX_FOTO_INVENTARIO_MB * 1024 * 1024, files: 1 },
 });
 
 // Comprobantes de pago: capturas de pantalla de celulares recientes y PDFs de
@@ -143,23 +167,6 @@ const comprobanteUpload = multer({
   limits: { fileSize: MAX_COMPROBANTE_MB * 1024 * 1024, files: 1 },
 });
 
-const comprobanteSingle = (fieldName: string): RequestHandler => {
-  const handler = comprobanteUpload.single(fieldName);
-  return (req, res, next) => {
-    handler(req, res, (error?: unknown) => {
-      if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
-        next({
-          ok: false,
-          status: 413,
-          message: `El comprobante supera el tamaño máximo permitido de ${MAX_COMPROBANTE_MB} MB.`,
-        });
-        return;
-      }
-      next(error);
-    });
-  };
-};
-
 // Documentos que llegan desde los formularios de la pagina web (los plugins
 // limitan a 5-8 MB; aqui un poco mas de margen).
 const MAX_ARCHIVO_WEB_MB = 10;
@@ -169,53 +176,57 @@ const archivoWebUpload = multer({
   limits: { fileSize: MAX_ARCHIVO_WEB_MB * 1024 * 1024, files: 1, fields: 5 },
 });
 
+// Documentos del expediente laboral: contratos y certificados escaneados en
+// varias páginas pasan de 10 MB. Un archivo por petición.
+const MAX_DOCUMENTO_LABORAL_MB = 20;
+const documentoLaboralUpload = multer({
+  storage,
+  fileFilter,
+  limits: { fileSize: MAX_DOCUMENTO_LABORAL_MB * 1024 * 1024, files: 1, fields: 10 },
+});
+
+export const uploadDocumentoLaboral = {
+  single: (fieldName: string): RequestHandler[] => [
+    conTopeDeTamano(documentoLaboralUpload.single(fieldName), MAX_DOCUMENTO_LABORAL_MB, "El documento"),
+    validateMagicBytes,
+  ],
+};
+
 export const uploadArchivoWeb = {
   single: (fieldName: string): RequestHandler[] => [
-    (req, res, next) => {
-      archivoWebUpload.single(fieldName)(req, res, (error?: unknown) => {
-        if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
-          next({
-            ok: false,
-            status: 413,
-            message: `El archivo supera el tamaño máximo permitido de ${MAX_ARCHIVO_WEB_MB} MB.`,
-          });
-          return;
-        }
-        next(error);
-      });
-    },
+    conTopeDeTamano(archivoWebUpload.single(fieldName), MAX_ARCHIVO_WEB_MB, "El archivo"),
     validateMagicBytes,
   ],
 };
 
 export const uploadComprobante = {
   single: (fieldName: string): RequestHandler[] => [
-    comprobanteSingle(fieldName),
+    conTopeDeTamano(comprobanteUpload.single(fieldName), MAX_COMPROBANTE_MB, "El comprobante"),
     validateMagicBytes,
   ],
 };
 
 export const uploadEvidencias = {
   single: (fieldName: string): RequestHandler[] => [
-    baseUpload.single(fieldName),
+    conTopeDeTamano(baseUpload.single(fieldName), MAX_EVIDENCIA_MB, "El archivo"),
     validateMagicBytes,
   ],
   array: (fieldName: string, maxCount?: number): RequestHandler[] => [
-    baseUpload.array(fieldName, maxCount),
+    conTopeDeTamano(baseUpload.array(fieldName, maxCount), MAX_EVIDENCIA_MB, "Uno de los archivos"),
     validateMagicBytes,
   ],
 };
 
 export const uploadImagenMemoria = {
   single: (fieldName: string): RequestHandler[] => [
-    imageMemoryUpload.single(fieldName),
+    conTopeDeTamano(imageMemoryUpload.single(fieldName), MAX_IMAGEN_MEMORIA_MB, "La imagen"),
     validateImageBuffer,
   ],
 };
 
 export const uploadFotoInventario = {
   single: (fieldName: string): RequestHandler[] => [
-    inventoryPhotoUpload.single(fieldName),
+    conTopeDeTamano(inventoryPhotoUpload.single(fieldName), MAX_FOTO_INVENTARIO_MB, "La fotografía"),
     validateMagicBytes,
   ],
 };

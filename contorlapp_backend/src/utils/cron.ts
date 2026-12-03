@@ -3,6 +3,7 @@ import cron from "node-cron";
 import { prisma } from "../db/prisma";
 import { DefinicionTareaPreventivaService } from "../services/DefinicionTareaPreventivaService";
 import { purgarExcluidasDeMesesAnteriores } from "../services/CronogramaServices";
+import { filtroConjuntosOperativos } from "./sedeTecnica";
 
 const service = new DefinicionTareaPreventivaService(prisma);
 
@@ -17,7 +18,11 @@ cron.schedule("0 0 1 * *", async () => {
 
   console.log(`[CRON] Generando borrador preventivas ${anio}-${mes} (America/Bogota)...`);
 
-  const conjuntos = await prisma.conjunto.findMany({ select: { nit: true } });
+  // La sede técnica no tiene contrato ni preventivas: no se le genera borrador.
+  const conjuntos = await prisma.conjunto.findMany({
+    where: filtroConjuntosOperativos,
+    select: { nit: true },
+  });
 
   for (const c of conjuntos) {
     try {

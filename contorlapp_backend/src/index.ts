@@ -21,12 +21,13 @@ import { prisma } from "./db/prisma";
 import { avisarBaseDeDatos } from "./utils/avisoBaseDeDatos";
 import { bootstrapNotificacionesSchema } from "./services/NotificacionService";
 import { iniciarConciliacionPeriodica, iniciarPagoReconciler } from "./services/pagos/PagoReconciler";
+import { iniciarTareasProgramadasModulos } from "./services/TareasProgramadasModulos";
 import { ejecutarConciliacion, fechaUltimaConciliacion } from "./services/pagos/conciliacionInstance";
 import { pagoService } from "./services/pagos/pagoServiceInstance";
 import { factusWebhook } from "./services/pagos/factusWebhookInstance";
 import { saludPagos } from "./services/pagos/saludPagosInstance";
 import { verificarFuenteMarcaAgua } from "./utils/marca_agua_evidencia";
-import { esOrigenPermitido } from "./utils/origenesPermitidos";
+import { esOrigenPermitido, rutaSinCorsGlobal } from "./utils/origenesPermitidos";
 // Efecto secundario: registra en pagoService los callbacks de dominio de
 // pedidos (confirmar el pago, avisar, alertar). Debe importarse antes de que
 // el worker de abajo empiece a procesar cobros.
@@ -84,9 +85,13 @@ const corsOptions = {
     "X-App-Version",
     "X-App-Plataforma",
   ],
+  // El visor de archivos de la app lee el nombre del archivo (expediente
+  // laboral) desde Content-Disposition.
+  exposedHeaders: ["Content-Disposition"],
 };
-app.use(cors(corsOptions));
-app.options(/.*/, cors(corsOptions));
+const corsGlobal = cors(corsOptions);
+app.use((req, res, next) => (rutaSinCorsGlobal(req.path) ? next() : corsGlobal(req, res, next)));
+app.options(/.*/, corsGlobal);
 app.use(helmet());
 app.use(registroDeAcceso);
 app.use(compression());
@@ -525,13 +530,15 @@ const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
 
   if (err instanceof multer.MulterError) {
     if (err.code === "LIMIT_FILE_SIZE") {
-      sendError(res, 413, "La fotografía supera el tamaño máximo permitido de 5 MB.", {
+      // Cada middleware de subida responde con su propio tope (ver
+      // conTopeDeTamano); esto queda para una subida que no lo haga.
+      sendError(res, 413, "El archivo supera el tamaño máximo permitido.", {
         code: err.code,
       });
       return;
     }
 
-    sendError(res, 400, "No se pudo procesar la fotografía enviada.", {
+    sendError(res, 400, "No se pudo procesar el archivo enviado.", {
       code: err.code,
     });
     return;
@@ -708,6 +715,10 @@ const HOST = process.env.HOST || "0.0.0.0";
     detenerWorker();
     detenerConciliacion();
   };
+
+  // Avisos periódicos de los módulos Piscinas y Comercial (vencimientos,
+  // seguimiento comercial, mediciones pendientes). Ver TareasProgramadasModulos.
+  iniciarTareasProgramadasModulos(prisma);
 
   app.listen(PORT, HOST, () => {
     console.log(`API escuchando en http://${HOST}:${PORT}`);

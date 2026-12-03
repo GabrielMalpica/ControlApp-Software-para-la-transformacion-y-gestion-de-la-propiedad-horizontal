@@ -338,6 +338,46 @@ export function whereConceptoVacaciones(empresaId: string): Prisma.ConceptoAsist
   };
 }
 
+/** Resumen del expediente laboral que muestra la planilla (sin documentos). */
+export type ExpedientePlanilla = {
+  semaforo: "VERDE" | "AMARILLO" | "ROJO";
+  obligatoriosTotal: number;
+  obligatoriosCumplidos: number;
+  pendientes: number;
+  vencidos: number;
+  porVencer: number;
+  porActualizar: number;
+  completo: boolean;
+};
+
+/**
+ * Agrega la columna "Expediente" a la planilla. Quien no está en `resumenes`
+ * (fuera de la jerarquía o sin expediente, como el administrador) queda en null.
+ */
+export function adjuntarExpedientePlanilla(
+  filas: FilaPlanilla[],
+  resumenes: ReadonlyMap<string, ExpedientePlanilla>,
+): Array<FilaPlanilla & { expediente: ExpedientePlanilla | null }> {
+  return filas.map((fila) => {
+    const resumen = resumenes.get(fila.cedula);
+    return {
+      ...fila,
+      expediente: resumen
+        ? {
+            semaforo: resumen.semaforo,
+            obligatoriosTotal: resumen.obligatoriosTotal,
+            obligatoriosCumplidos: resumen.obligatoriosCumplidos,
+            pendientes: resumen.pendientes,
+            vencidos: resumen.vencidos,
+            porVencer: resumen.porVencer,
+            porActualizar: resumen.porActualizar,
+            completo: resumen.completo,
+          }
+        : null,
+    };
+  });
+}
+
 export class PlanillaPersonalService {
   constructor(private readonly db: DbClient) {}
 

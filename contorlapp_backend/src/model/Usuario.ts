@@ -244,6 +244,14 @@ export const usuarioPublicSelect = {
   operario: {
     select: {
       funciones: true,
+      // Para editarlos en la app. Los soportes (urlEvidencia*) no salen: van
+      // en el expediente laboral.
+      cursoSalvamentoAcuatico: true,
+      cursoAlturas: true,
+      examenIngreso: true,
+      fechaIngreso: true,
+      fechaSalida: true,
+      observaciones: true,
       conjuntos: {
         select: {
           nit: true,

@@ -43,6 +43,8 @@ function usuario(id: string, rol: string, extra: Partial<UsuarioFake> = {}): Usu
 function makePrisma(iniciales: UsuarioFake[]) {
   const usuarios = new Map(iniciales.map((u) => [u.id, { ...u }]));
   const eventos: any[] = [];
+  /** Cédulas con documentos en el expediente laboral. */
+  const conExpediente = new Set<string>();
   const sinContrasena = (u: UsuarioFake | undefined) => {
     if (!u) return null;
     const { contrasena: _omitida, ...resto } = u;
@@ -98,6 +100,10 @@ function makePrisma(iniciales: UsuarioFake[]) {
       deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     conjunto: { findFirst: jest.fn().mockResolvedValue({ nit: "C-DESTINO" }) },
+    documentoLaboral: {
+      count: jest.fn(async ({ where }: any) => (conExpediente.has(where.usuarioId) ? 2 : 0)),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     tarea: {
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn().mockResolvedValue([]),
@@ -118,7 +124,7 @@ function makePrisma(iniciales: UsuarioFake[]) {
     $transaction: jest.fn(async (fn: any) => fn(prisma)),
   };
 
-  return { prisma, usuarios, eventos };
+  return { prisma, usuarios, eventos, conExpediente };
 }
 
 function servicio(prisma: any, actor?: { id: string; rol: string; nombre?: string }) {
@@ -429,6 +435,23 @@ describe("GerenteService: jerarquía de roles al gestionar usuarios", () => {
       }),
     ]);
     expect(JSON.stringify(eventos[0])).not.toMatch(/contrasena|\$2b\$/);
+  });
+
+  test("quien tiene expediente laboral no se elimina: 409 y se conserva", async () => {
+    const { prisma, usuarios, eventos, conExpediente } = makePrisma([
+      usuario("G-1", "gerente"),
+      usuario("S-2", "supervisor"),
+    ]);
+    conExpediente.add("S-2");
+
+    await expect(servicio(prisma, GERENTE).eliminarUsuario("S-2")).rejects.toMatchObject({
+      status: 409,
+      code: "USUARIO_CON_EXPEDIENTE",
+      message: expect.stringMatching(/desactívala en lugar de eliminarla/),
+    });
+    expect(usuarios.has("S-2")).toBe(true);
+    expect(prisma.usuario.delete).not.toHaveBeenCalled();
+    expect(eventos.filter((e) => e.accion === AccionAuditoria.ELIMINAR)).toEqual([]);
   });
 
   test("supervisor asigna el perfil de operario: OK y auditado", async () => {

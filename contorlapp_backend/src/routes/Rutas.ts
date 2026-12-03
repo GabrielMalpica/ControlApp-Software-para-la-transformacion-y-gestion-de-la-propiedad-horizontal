@@ -30,6 +30,11 @@ import PlanEsperanzaRoutes from "./PlanEsperanza";
 import CommerceRoutes from "./Commerce";
 import EvidenciaRoutes from "./Evidencias";
 import IntegracionesIaRoutes from "./IntegracionesIa";
+import PiscinasRoutes from "./Piscinas";
+import ComercialRoutes from "./Comercial";
+import PublicoCotizacionesRoutes from "./PublicoCotizaciones";
+import NovedadesRoutes from "./Novedades";
+import ExpedientesRoutes from "./Expedientes";
 
 const rutas = Router();
 
@@ -64,5 +69,10 @@ rutas.use('/plan-esperanza', PlanEsperanzaRoutes);
 rutas.use('/commerce', CommerceRoutes);
 rutas.use('/evidencias', EvidenciaRoutes);
 rutas.use('/integraciones-ia', IntegracionesIaRoutes);
+rutas.use('/piscinas', PiscinasRoutes);
+rutas.use('/comercial', ComercialRoutes);
+rutas.use('/publico/cotizaciones', PublicoCotizacionesRoutes);
+rutas.use('/novedades', NovedadesRoutes);
+rutas.use('/expedientes', ExpedientesRoutes);
 
 export default rutas;

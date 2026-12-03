@@ -29,6 +29,12 @@ import {
   type RegistroAuditoria,
 } from "../model/Auditoria";
 import { AuditoriaService } from "./AuditoriaService";
+import {
+  asegurarPuedeApagarInterruptores,
+  asegurarSinExpedienteParaBorrar,
+  interruptoresConSoporte,
+  marcarCertificadosPorActualizar,
+} from "./expediente/integracionUsuarios";
 import { describirActor } from "../utils/auditoria";
 import {
   etiquetaRol,
@@ -551,6 +557,9 @@ export class GerenteService {
       rolActual: usuario?.rol ?? rolEsperado,
       elimina: true,
     });
+    // El expediente laboral no se pierde con un borrado: quien tiene
+    // documentos se desactiva (la base también lo impide).
+    await asegurarSinExpedienteParaBorrar(this.prisma, usuarioId);
     return usuario;
   }
 
@@ -702,19 +711,23 @@ export class GerenteService {
       case Rol.supervisor:
         await tx.supervisor.create({ data: { id: userId, empresaId } });
         break;
-      case Rol.operario:
+      case Rol.operario: {
+        // Quien vuelve a ser operario conserva sus cursos y examen si el
+        // expediente laboral tiene el soporte vigente.
+        const conSoporte = await interruptoresConSoporte(tx, userId);
         await tx.operario.create({
           data: {
             id: userId,
             empresaId,
             funciones: [],
-            cursoSalvamentoAcuatico: false,
-            cursoAlturas: false,
-            examenIngreso: false,
+            cursoSalvamentoAcuatico: conSoporte.has("cursoSalvamentoAcuatico"),
+            cursoAlturas: conSoporte.has("cursoAlturas"),
+            examenIngreso: conSoporte.has("examenIngreso"),
             fechaIngreso: new Date(),
           },
         });
         break;
+      }
       case Rol.residente:
         // Residente debe crearse con datos completos, no desde cambio de rol
         break;
@@ -1297,6 +1310,18 @@ export class GerenteService {
         contrasenaCambiada: Boolean(dto.contrasena),
         conjuntoAsignado: dto.conjuntoId,
         periodosDisponibilidad: dto.disponibilidadPeriodos?.length,
+      });
+      // Cambió una afiliación: el certificado vigente del expediente laboral
+      // queda "por actualizar" (es de la entidad anterior).
+      await marcarCertificadosPorActualizar(tx, {
+        usuarioId: id,
+        antes: actual,
+        despues: Object.fromEntries(
+          (["eps", "arl", "fondoPensiones", "cajaCompensacion"] as const)
+            .filter((campo) => Object.prototype.hasOwnProperty.call(dto, campo))
+            .map((campo) => [campo, despues[campo] ?? null]),
+        ),
+        actor: this.actor ?? null,
       });
 
       if (dto.conjuntoId && empresaIdConjunto) {
@@ -2015,6 +2040,9 @@ export class GerenteService {
         direccion: true,
         correo: true,
         activo: true,
+        // La sede técnica (servicios a particulares) sale marcada para que la
+        // app la etiquete y no le ofrezca funciones de contrato.
+        esSedeTecnica: true,
         tipoServicio: true,
         valorMensual: true,
         fechaInicioContrato: true,
@@ -2070,6 +2098,7 @@ export class GerenteService {
         direccion: true,
         correo: true,
         activo: true,
+        esSedeTecnica: true,
         tipoServicio: true,
         consignasEspeciales: true,
         valorAgregado: true,
@@ -6124,7 +6153,21 @@ export class GerenteService {
     const idOperario = operarioId.toString();
     const actual = await this.prisma.usuario.findUnique({
       where: { id: idOperario },
-      select: { ...usuarioAuditoriaSelect, operario: { select: { funciones: true } } },
+      select: {
+        ...usuarioAuditoriaSelect,
+        operario: {
+          select: {
+            funciones: true,
+            cursoSalvamentoAcuatico: true,
+            cursoAlturas: true,
+            examenIngreso: true,
+            fechaIngreso: true,
+            fechaSalida: true,
+            fechaUltimasVacaciones: true,
+            observaciones: true,
+          },
+        },
+      },
     });
     await this.asegurarJerarquia({
       operacion: "editar al operario",
@@ -6156,10 +6199,38 @@ export class GerenteService {
       data.funciones = funcionesNuevas;
     }
 
+    // Cursos, examen, fechas y observaciones: antes se ignoraban en silencio y
+    // no habia forma de cambiarlos despues de crear al operario. Las
+    // urlEvidencia* heredadas no se tocan (el soporte va en el expediente).
+    const interruptores = {
+      cursoSalvamentoAcuatico: dto.cursoSalvamentoAcuatico,
+      cursoAlturas: dto.cursoAlturas,
+      examenIngreso: dto.examenIngreso,
+    };
+    for (const [campo, valor] of Object.entries(interruptores)) {
+      if (valor !== undefined) data[campo] = valor;
+    }
+    if (dto.fechaIngreso !== undefined) data.fechaIngreso = dto.fechaIngreso;
+    if (dto.fechaSalida !== undefined) data.fechaSalida = dto.fechaSalida;
+    if (dto.fechaUltimasVacaciones !== undefined) data.fechaUltimasVacaciones = dto.fechaUltimasVacaciones;
+    if (dto.observaciones !== undefined) data.observaciones = dto.observaciones?.trim() || null;
+
     const uData: any = {};
     if (dto.nombre) uData.nombre = dto.nombre;
     if (dto.correo) uData.correo = dto.correo;
     if (Object.keys(uData).length === 0 && Object.keys(data).length === 0) return;
+
+    if (Object.keys(data).length && !actual?.operario) {
+      throw errorConEstado(404, "Operario no encontrado.");
+    }
+    const ingreso: Date | undefined = data.fechaIngreso ?? actual?.operario?.fechaIngreso;
+    const salida: Date | null | undefined =
+      data.fechaSalida !== undefined ? data.fechaSalida : actual?.operario?.fechaSalida;
+    if (ingreso && salida && salida.getTime() < ingreso.getTime()) {
+      throw errorConEstado(400, "La fecha de retiro no puede ser anterior a la de ingreso.");
+    }
+    // Un curso o examen con soporte vigente en el expediente no se apaga aquí.
+    await asegurarPuedeApagarInterruptores(this.prisma, idOperario, interruptores);
 
     await this.prisma.$transaction(async (tx) => {
       const despues = Object.keys(uData).length
@@ -6180,15 +6251,27 @@ export class GerenteService {
       if (!actual) return;
       const funcionesAntes = [...(actual.operario?.funciones ?? [])].sort();
       const funcionesDespues = data.funciones ? [...data.funciones].sort() : funcionesAntes;
-      await this.auditarEdicionUsuario(
-        tx,
-        actual,
-        despues,
-        {},
+      const cambiosPerfil: Record<string, { antes: unknown; despues: unknown }> =
         funcionesAntes.join() !== funcionesDespues.join()
           ? { funciones: { antes: funcionesAntes, despues: funcionesDespues } }
-          : {},
-      );
+          : {};
+      const comparable = (valor: unknown) =>
+        valor instanceof Date ? valor.toISOString().slice(0, 10) : (valor ?? null);
+      for (const campo of [
+        "cursoSalvamentoAcuatico",
+        "cursoAlturas",
+        "examenIngreso",
+        "fechaIngreso",
+        "fechaSalida",
+        "fechaUltimasVacaciones",
+        "observaciones",
+      ] as const) {
+        if (!(campo in data)) continue;
+        const antes = comparable(actual.operario?.[campo]);
+        const despuesValor = comparable(data[campo]);
+        if (antes !== despuesValor) cambiosPerfil[campo] = { antes, despues: despuesValor };
+      }
+      await this.auditarEdicionUsuario(tx, actual, despues, {}, cambiosPerfil);
     });
   }
 

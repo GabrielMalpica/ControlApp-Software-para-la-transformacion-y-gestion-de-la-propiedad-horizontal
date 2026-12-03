@@ -1,5 +1,6 @@
 import { Rol, TipoPedidoApp, type PrismaClient } from "@prisma/client";
 import { CommerceAccessService } from "./CommerceAccessService";
+import { buscarDuenosModulos } from "./evidenciasModulos";
 import { PermissionService } from "./PermissionService";
 import { cacheGet, cacheSet } from "./RedisService";
 
@@ -25,6 +26,21 @@ export type DuenosEvidencia = {
     usuarioId: string;
     conjuntoId: string | null;
   }>;
+  /**
+   * Archivos de los módulos Piscinas y Comercial (fotos de mediciones,
+   * laboratorios, novedades, soportes comerciales). `permisos`: cualquiera de
+   * ellos da acceso; `piscinaId` aplica además la regla del operario.
+   */
+  modulos?: DuenoModulo[];
+};
+
+export type DuenoModulo = {
+  entidad: string;
+  id: number;
+  empresaId: string;
+  conjuntoId: string | null;
+  piscinaId: number | null;
+  permisos: string[];
 };
 
 type Cache = {
@@ -72,7 +88,7 @@ function noDisponible(): Error & { status: number } {
 }
 
 function claveCache(fileId: string) {
-  return `evidencia:duenos:v1:${fileId}`;
+  return `evidencia:duenos:v2:${fileId}`;
 }
 
 const ID_DRIVE_SUELTO = /^[a-zA-Z0-9_-]{20,}$/;
@@ -154,6 +170,7 @@ export class EvidenciaAccesoService {
     if (await this.puedeVerAlgunDiagnostico(duenos.diagnosticos, actor)) return;
     if (await this.puedeVerAlgunCompromiso(duenos.compromisos, actor)) return;
     if (await this.puedeVerAlgunPedido(duenos.pedidos, actor)) return;
+    if (await this.puedeVerAlgunModulo(duenos.modulos ?? [], actor)) return;
     throw noDisponible();
   }
 
@@ -168,7 +185,8 @@ export class EvidenciaAccesoService {
       !encontrados.tareas.length &&
       !encontrados.diagnosticos.length &&
       !encontrados.compromisos.length &&
-      !encontrados.pedidos.length;
+      !encontrados.pedidos.length &&
+      !(encontrados.modulos ?? []).length;
     await this.cache.set(clave, encontrados, vacio ? TTL_SIN_DUENO_S : TTL_DUENOS_S);
     return encontrados;
   }
@@ -202,7 +220,7 @@ export class EvidenciaAccesoService {
     try {
       const resultado = await this.buscarDuenos([...lote.keys()]);
       for (const [fileId, pendientes] of lote) {
-        const duenos = resultado.get(fileId) ?? { tareas: [], diagnosticos: [], compromisos: [], pedidos: [] };
+        const duenos = resultado.get(fileId) ?? { tareas: [], diagnosticos: [], compromisos: [], pedidos: [], modulos: [] };
         for (const p of pendientes) p.resolve(duenos);
       }
     } catch (error) {
@@ -224,14 +242,14 @@ export class EvidenciaAccesoService {
     const de = (fileId: string) => {
       let d = resultado.get(fileId);
       if (!d) {
-        d = { tareas: [], diagnosticos: [], compromisos: [], pedidos: [] };
+        d = { tareas: [], diagnosticos: [], compromisos: [], pedidos: [], modulos: [] };
         resultado.set(fileId, d);
       }
       return d;
     };
     const limite = fileIds.length * MAX_FILAS_POR_ARCHIVO;
 
-    const [tareas, diagnosticos, compromisos, pedidos] = await Promise.all([
+    const [tareas, diagnosticos, compromisos, pedidos, modulos] = await Promise.all([
       this.prisma.$queryRaw<Array<{ id: number; conjuntoId: string | null; evidencias: string[] }>>`
         SELECT t."id", t."conjuntoId", t."evidencias"
         FROM "Tarea" t
@@ -262,6 +280,7 @@ export class EvidenciaAccesoService {
         select: { id: true, tipo: true, usuarioId: true, conjuntoId: true, comprobanteUrl: true },
         take: limite,
       }),
+      buscarDuenosModulos(this.prisma, fileIds, limite),
     ]);
 
     for (const t of tareas) {
@@ -292,6 +311,11 @@ export class EvidenciaAccesoService {
           usuarioId: p.usuarioId,
           conjuntoId: p.conjuntoId,
         });
+      }
+    }
+    for (const m of modulos) {
+      for (const fileId of m.ids) {
+        if (solicitados.has(fileId)) de(fileId).modulos!.push(m.dueno);
       }
     }
     return resultado;
@@ -379,6 +403,32 @@ export class EvidenciaAccesoService {
     if (!compromisos.length) return false;
     if (!(await this.tienePermiso(actor, PERMISOS_COMPROMISOS))) return false;
     return this.alcanzaConjunto([...new Set(compromisos.map((c) => c.conjuntoId))], actor);
+  }
+
+  /**
+   * Archivos de los módulos nuevos: permiso del módulo y conjunto en alcance.
+   * El operario, además, solo ve los de piscinas que tiene asignadas o de los
+   * conjuntos donde trabaja (misma regla que `filtroPiscinasVisibles`).
+   */
+  private async puedeVerAlgunModulo(modulos: DuenoModulo[], actor: ActorEvidencia): Promise<boolean> {
+    for (const dueno of modulos) {
+      if (dueno.empresaId !== actor.empresaId || actor.rol === Rol.residente) continue;
+      if (!(await this.tienePermiso(actor, dueno.permisos))) continue;
+      if (actor.rol === Rol.operario && dueno.piscinaId !== null) {
+        const visible = await this.prisma.piscina.findFirst({
+          where: {
+            id: dueno.piscinaId,
+            OR: [{ operarios: { some: { id: actor.id } } }, { conjunto: { operarios: { some: { id: actor.id } } } }],
+          },
+          select: { id: true },
+        });
+        if (visible) return true;
+        continue;
+      }
+      if (dueno.conjuntoId === null) return true;
+      if (await this.alcanzaConjunto([dueno.conjuntoId], actor)) return true;
+    }
+    return false;
   }
 
   /**

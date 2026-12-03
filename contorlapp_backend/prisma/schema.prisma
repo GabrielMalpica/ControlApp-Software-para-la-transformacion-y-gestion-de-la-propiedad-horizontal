@@ -620,20 +620,21 @@ model Usuario {
   jornadaLaboral JornadaLaboral?
   patronJornada  PatronJornada?
 
-  gerente             Gerente?
-  jefeOperaciones     JefeOperaciones?
-  supervisor          Supervisor?
-  operario            Operario?
-  administrador       Administrador?
-  residente           Residente?
-  compromisosCreados  CompromisoConjunto[]       @relation("CompromisoCreadoPor")
-  actualizacionesCompromiso CompromisoActualizacion[] @relation("CompromisoActualizacionActor")
-  pedidos             PedidoApp[]
-  movimientosPuntos   MovimientoPuntos[]
-  cambiosEstadoPedido PedidoAppEstadoHistorico[] @relation("PedidoEstadoCambiadoPor")
-  notificaciones      Notificacion[]
-  sesionesRefresh     SesionRefresh[]
-  mcpConexiones       McpConexion[]
+  gerente                   Gerente?
+  jefeOperaciones           JefeOperaciones?
+  supervisor                Supervisor?
+  operario                  Operario?
+  administrador             Administrador?
+  residente                 Residente?
+  compromisosCreados        CompromisoConjunto[]       @relation("CompromisoCreadoPor")
+  actualizacionesCompromiso CompromisoActualizacion[]  @relation("CompromisoActualizacionActor")
+  pedidos                   PedidoApp[]
+  movimientosPuntos         MovimientoPuntos[]
+  cambiosEstadoPedido       PedidoAppEstadoHistorico[] @relation("PedidoEstadoCambiadoPor")
+  notificaciones            Notificacion[]
+  sesionesRefresh           SesionRefresh[]
+  mcpConexiones             McpConexion[]
+  documentosLaborales       DocumentoLaboral[]
 }
 
 /**
@@ -739,6 +740,30 @@ model Empresa {
 
   reservasRecurso ReservaRecurso[]
 
+  // Base compartida de los módulos Piscinas y Comercial
+  consecutivosDocumento ConsecutivoDocumento[]
+  clientesComerciales   ClienteComercial[]
+  novedadesOperativas   NovedadOperativa[]
+  proveedores           Proveedor[]
+
+  // Módulo Piscinas
+  piscinas          Piscina[]
+  parametrosAgua    ParametroAgua[]
+  productosQuimicos ProductoQuimico[]
+
+  // Módulo Comercial
+  lineasNegocio           LineaNegocio[]
+  tratamientosTributarios TratamientoTributario[]
+  conceptosCatalogo       ConceptoCatalogo[]
+  solicitudesCotizacion   SolicitudCotizacion[]
+  cotizaciones            Cotizacion[]
+  ordenesServicio         OrdenServicio[]
+  solicitudesFacturacion  SolicitudFacturacion[]
+
+  // Expediente laboral
+  tiposDocumentoLaboral TipoDocumentoLaboral[]
+  documentosLaborales   DocumentoLaboral[]
+
   @@map("Empresa")
 }
 
@@ -758,13 +783,13 @@ model PermisoRol {
 }
 
 model Gerente {
-  id        String   @id
-  usuario   Usuario  @relation(fields: [id], references: [id], onDelete: Cascade)
-  empresa   Empresa? @relation(fields: [empresaId], references: [nit])
-  empresaId String?
+  id            String   @id
+  usuario       Usuario  @relation(fields: [id], references: [id], onDelete: Cascade)
+  empresa       Empresa? @relation(fields: [empresaId], references: [nit])
+  empresaId     String?
   // Acceso por IA (MCP). Desactivado por defecto: lo habilita el equipo
   // tecnico a pedido del gerente (scripts/mcp-gerente.ts).
-  mcpHabilitado Boolean @default(false)
+  mcpHabilitado Boolean  @default(false)
 
   @@map("Gerente")
 }
@@ -797,6 +822,7 @@ model Supervisor {
   tareasPorVerificar         Tarea[]
   definicionTareaPreventivas DefinicionTareaPreventiva[]
   visitas                    VisitaSupervisor[]
+  piscinas                   Piscina[]
 
   @@map("Supervisor")
 }
@@ -838,6 +864,9 @@ model Operario {
   // ConjuntoNecesidadOperario), pero se modela como lista para permitir
   // varios conjuntos sin restricción adicional aquí.
   necesidadesOcupadas ConjuntoNecesidadOperario[] @relation("NecesidadOperarioActual")
+
+  // Piscinas asignadas (módulo Piscinas)
+  piscinas Piscina[] @relation("PiscinaOperarios")
 
   // Asistencia / novedades
   registrosAsistencia        RegistroAsistencia[]
@@ -992,7 +1021,7 @@ model VisitaSupervisor {
 /// Reintentos de escaneos de asistencia enviados desde la cola sin señal de la
 /// app: el mismo clienteRegistroId nunca registra dos veces.
 model AsistenciaIdempotencia {
-  clienteRegistroId String   @id
+  clienteRegistroId String              @id
   usuarioId         String
   /// "ENTRADA" o "SALIDA"
   tipo              String
@@ -1000,7 +1029,7 @@ model AsistenciaIdempotencia {
   registro          RegistroAsistencia? @relation(fields: [registroId], references: [id], onDelete: Cascade)
   visitaId          Int?
   visita            VisitaSupervisor?   @relation(fields: [visitaId], references: [id], onDelete: Cascade)
-  creadoEn          DateTime @default(now())
+  creadoEn          DateTime            @default(now())
 
   @@index([usuarioId])
   @@map("AsistenciaIdempotencia")
@@ -1130,6 +1159,19 @@ model Conjunto {
   planesEsperanza     PlanEsperanza[]
   ciclosPlanEsperanza PlanEsperanzaCiclo[]
 
+  // Sede técnica: conjunto interno de la empresa ("Servicios a particulares")
+  // donde se ejecutan las órdenes de servicio de clientes que no son un
+  // conjunto. Cada dirección de cliente es una Ubicacion. No es un contrato:
+  // se excluye de cronogramas, Plan Esperanza, asistencia e informes con
+  // `filtroConjuntosOperativos` (src/utils/sedeTecnica.ts). Una por empresa:
+  // la crea `obtenerSedeTecnica` bajo un candado por empresa.
+  esSedeTecnica Boolean @default(false)
+
+  clienteComercial    ClienteComercial?
+  novedadesOperativas NovedadOperativa[]
+  piscinas            Piscina[]
+  ordenesServicio     OrdenServicio[]
+
   @@index([empresaId])
 }
 
@@ -1146,9 +1188,9 @@ model CompromisoConjunto {
   creadoPor   Usuario? @relation("CompromisoCreadoPor", fields: [creadoPorId], references: [id], onDelete: SetNull)
   creadoPorId String?
 
-  creadaEn      DateTime  @default(now())
-  cerradaEn     DateTime?
-  actualizadaEn DateTime  @updatedAt
+  creadaEn        DateTime                  @default(now())
+  cerradaEn       DateTime?
+  actualizadaEn   DateTime                  @updatedAt
   actualizaciones CompromisoActualizacion[]
 
   @@index([conjuntoId, completado])
@@ -1157,15 +1199,15 @@ model CompromisoConjunto {
 }
 
 model CompromisoActualizacion {
-  id           Int               @id @default(autoincrement())
+  id           Int                @id @default(autoincrement())
   compromisoId Int
   compromiso   CompromisoConjunto @relation(fields: [compromisoId], references: [id], onDelete: Cascade)
   estado       String
   observacion  String?
-  evidencias   String[]          @default([])
+  evidencias   String[]           @default([])
   actorId      String?
-  actor        Usuario?          @relation("CompromisoActualizacionActor", fields: [actorId], references: [id], onDelete: SetNull)
-  creadaEn     DateTime          @default(now())
+  actor        Usuario?           @relation("CompromisoActualizacionActor", fields: [actorId], references: [id], onDelete: SetNull)
+  creadaEn     DateTime           @default(now())
 
   @@index([compromisoId, creadaEn])
   @@index([actorId])
@@ -1361,6 +1403,8 @@ model Ubicacion {
   tareas                    Tarea[]
   solicitudesTareas         SolicitudTarea[]
   DefinicionTareaPreventiva DefinicionTareaPreventiva[]
+  novedadesOperativas       NovedadOperativa[]
+  ordenesServicio           OrdenServicio[]
 
   @@index([conjuntoId])
   @@map("Ubicacion")
@@ -1382,6 +1426,8 @@ model Elemento {
   DefinicionTareaPreventiva DefinicionTareaPreventiva[]
   diagnosticosPlanEsperanza DiagnosticoArea[]
   configuracionCronograma   ConfiguracionZonaCronograma?
+  novedadesOperativas       NovedadOperativa[]
+  piscina                   Piscina?
 
   @@index([ubicacionId, padreId])
   @@map("Elemento")
@@ -1454,6 +1500,8 @@ model Insumo {
   unidadContenido    String?
 
   inventarios                InventarioInsumo[]
+  productoQuimico            ProductoQuimico?
+  costo                      CostoInsumo?
   consumos                   ConsumoInsumo[]
   consumosEmpresa            InsumoConsumoEmpresa[]
   solicitudInsumoItem        SolicitudInsumoItem[]
@@ -2073,7 +2121,7 @@ model DefinicionTareaPreventiva {
   descripcion           String
   frecuencia            Frecuencia
   // Prioridad de SELECCIÓN (1 alta, 2 media, 3 baja): qué entra primero al mes.
-  prioridad             Int        @default(2)
+  prioridad             Int            @default(2)
   diaSemanaProgramado   DiaProgramado?
   // Para DIARIA, null/vacío conserva todas las jornadas laborables de la plaza.
   diasSemanaProgramados Json?
@@ -2235,6 +2283,16 @@ model Tarea {
 
   cierresIdempotencia CierreTareaIdempotencia[]
 
+  // Origen funcional cuando la tarea la crea otro módulo (alerta de piscina,
+  // orden de servicio, novedad...). Valores en src/utils/origenTarea.ts. Las
+  // preventivas siguen usando `definicionId`; las manuales lo dejan vacío.
+  origenTipo String?
+  origenId   Int?
+
+  novedadesOperativas NovedadOperativa[]
+  tratamientoPiscina  TratamientoPiscina?
+  actividadOrden      OrdenServicioActividad?
+
   @@index([conjuntoId, fechaInicio])
   @@index([conjuntoId, fechaFin])
   @@index([periodoAnio, periodoMes, conjuntoId])
@@ -2244,6 +2302,7 @@ model Tarea {
   @@index([rendimientoId])
   @@index([definicionId], map: "Tarea_definicionId_idx")
   @@index([ocurrenciaPlanId], map: "Tarea_ocurrenciaPlanId_idx")
+  @@index([origenTipo, origenId], map: "Tarea_origen_idx")
   @@map("Tarea")
 }
 
@@ -2285,7 +2344,7 @@ model PreventivaExcluidaBorrador {
   descripcion         String
   frecuencia          Frecuencia?
   diaSemanaProgramado DiaProgramado?
-  prioridad           Int         @default(2)
+  prioridad           Int            @default(2)
   duracionMinutos     Int
 
   fechaObjetivo DateTime
@@ -2747,11 +2806,11 @@ model PagoCobro {
   referenceCode String    @unique
   canal         CanalPago
 
-  pedidoApp   PedidoApp? @relation(fields: [pedidoAppId], references: [id], onDelete: SetNull)
-  pedidoAppId Int?
+  pedidoApp       PedidoApp?     @relation(fields: [pedidoAppId], references: [id], onDelete: SetNull)
+  pedidoAppId     Int?
   // Ordenes de WooCommerce sin PedidoApp (compras directas en la tienda).
-  wooOrderId  String?
-  usuarioId   String?
+  wooOrderId      String?
+  usuarioId       String?
   // Solo canal SALDO_SERVICIO: el saldo que paga este cobro.
   saldoServicio   SaldoServicio? @relation(fields: [saldoServicioId], references: [id], onDelete: SetNull)
   saldoServicioId Int?
@@ -3024,36 +3083,36 @@ model PlanEsperanzaConfig {
 }
 
 model PlanEsperanza {
-  id           Int               @id @default(autoincrement())
-  conjunto     Conjunto          @relation(fields: [conjuntoId], references: [nit], onDelete: Cascade)
-  conjuntoId   String
-  ciclo        PlanEsperanzaCiclo? @relation(fields: [cicloId], references: [id], onDelete: Cascade)
-  cicloId      Int?
-  faseClave    String?
-  mesObjetivo  Int?
+  id              Int                 @id @default(autoincrement())
+  conjunto        Conjunto            @relation(fields: [conjuntoId], references: [nit], onDelete: Cascade)
+  conjuntoId      String
+  ciclo           PlanEsperanzaCiclo? @relation(fields: [cicloId], references: [id], onDelete: Cascade)
+  cicloId         Int?
+  faseClave       String?
+  mesObjetivo     Int?
   fechaProgramada DateTime?
-  fechaInicio  DateTime          @default(now())
-  fechaFin     DateTime?
-  completado   Boolean           @default(false)
-  creadoEn     DateTime          @default(now())
-  diagnosticos DiagnosticoArea[]
+  fechaInicio     DateTime            @default(now())
+  fechaFin        DateTime?
+  completado      Boolean             @default(false)
+  creadoEn        DateTime            @default(now())
+  diagnosticos    DiagnosticoArea[]
 
+  @@unique([cicloId, faseClave])
   @@index([conjuntoId, completado])
   @@index([conjuntoId, fechaInicio])
   @@index([cicloId, fechaProgramada])
-  @@unique([cicloId, faseClave])
   @@map("PlanEsperanza")
 }
 
 model PlanEsperanzaCiclo {
-  id                  Int            @id @default(autoincrement())
-  conjunto            Conjunto       @relation(fields: [conjuntoId], references: [nit], onDelete: Cascade)
+  id                  Int             @id @default(autoincrement())
+  conjunto            Conjunto        @relation(fields: [conjuntoId], references: [nit], onDelete: Cascade)
   conjuntoId          String
   fechaInicioContrato DateTime
   fechaFinContrato    DateTime
   fechaInicio         DateTime
   fechaFin            DateTime
-  creadoEn            DateTime       @default(now())
+  creadoEn            DateTime        @default(now())
   fases               PlanEsperanza[]
 
   @@unique([conjuntoId, fechaInicio])
@@ -3226,4 +3285,1439 @@ model McpConfirmacion {
 
   @@index([usuarioId, estado])
   @@index([conexionId, estado])
+}
+
+// ============================================================================
+// Base compartida de los módulos Piscinas (01) y Comercial (02).
+// Diseño: docs/modulos/piscinas-comercial.md (sección F). Cada módulo agrega
+// sus propias tablas en una sección aparte, después de esta.
+// ============================================================================
+
+/// Numeración documental atómica (cotizaciones COT, órdenes de servicio OS...).
+/// `siguienteConsecutivo` (src/utils/consecutivos.ts) hace
+/// INSERT ... ON CONFLICT DO UPDATE SET ultimo = ultimo + 1 RETURNING, así dos
+/// usuarios simultáneos nunca reciben el mismo número. Los números no se
+/// reutilizan aunque el documento se anule.
+model ConsecutivoDocumento {
+  empresa       Empresa  @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId     String
+  /// COT | OS (ver TipoDocumentoConsecutivo en src/utils/consecutivos.ts)
+  tipoDocumento String
+  /// Serie del documento: el código de la línea de negocio (CI, CH, CS).
+  serie         String
+  anio          Int
+  ultimo        Int      @default(0)
+  actualizadoEn DateTime @updatedAt
+
+  @@id([empresaId, tipoDocumento, serie, anio])
+  @@map("ConsecutivoDocumento")
+}
+
+enum TipoClienteComercial {
+  PROPIEDAD_HORIZONTAL
+  EMPRESA
+  PERSONA_NATURAL
+}
+
+enum EstadoClienteComercial {
+  PROSPECTO
+  CLIENTE
+  INACTIVO
+}
+
+/// Directorio comercial. Si el cliente es un conjunto, `conjuntoId` lo enlaza y
+/// el conjunto sigue siendo la fuente de nombre, NIT y dirección (no se
+/// duplican). Prospectos, empresas y personas naturales viven solo aquí.
+/// `documentoNormalizado` (solo dígitos y letras, sin dígito de verificación)
+/// es único por empresa cuando existe (en PostgreSQL los NULL no chocan).
+model ClienteComercial {
+  id        Int     @id @default(autoincrement())
+  empresa   Empresa @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId String
+
+  tipo   TipoClienteComercial
+  estado EstadoClienteComercial @default(PROSPECTO)
+
+  /// Nombre o razón social (para un conjunto enlazado, se lee del conjunto).
+  nombre               String
+  tipoDocumento        String?
+  documento            String?
+  documentoNormalizado String?
+  correo               String?
+  telefono             String?
+  direccion            String?
+  ciudad               String?
+  contactoNombre       String?
+  contactoCargo        String?
+  observaciones        String?
+  /// Líneas de negocio con las que se relaciona: CI, CH, CS.
+  lineasNegocio        String[] @default([])
+
+  conjunto   Conjunto? @relation(fields: [conjuntoId], references: [nit], onDelete: SetNull)
+  conjuntoId String?   @unique
+
+  creadoPorId   String?
+  creadoEn      DateTime  @default(now())
+  actualizadoEn DateTime  @updatedAt
+  /// Momento en que un prospecto pasó a cliente (no se pierde su historial).
+  convertidoEn  DateTime?
+
+  solicitudesCotizacion SolicitudCotizacion[]
+  cotizaciones          Cotizacion[]
+  ordenesServicio       OrdenServicio[]
+
+  @@unique([empresaId, documentoNormalizado])
+  @@index([empresaId, estado])
+  @@index([empresaId, nombre])
+  @@map("ClienteComercial")
+}
+
+enum ClasificacionNovedadOperativa {
+  PENDIENTE
+  /// Incluida en el contrato vigente: se gestiona con tareas normales.
+  ORDINARIA
+  /// Fuera del alcance contratado: puede generar una solicitud de cotización.
+  ADICIONAL
+  /// Condición insegura: activa el protocolo de seguridad sin esperar cotización.
+  SEGURIDAD
+}
+
+enum EstadoNovedadOperativa {
+  ABIERTA
+  EN_GESTION
+  RESUELTA
+  DESCARTADA
+}
+
+/// Novedad de campo reportada en un conjunto (falla de una bomba, trabajo
+/// adicional encontrado durante una orden...). La comparten Piscinas y
+/// Comercial: el supervisor la clasifica y, si es ADICIONAL, de ella sale una
+/// solicitud de cotización. `origenTipo`/`origenId` guardan desde dónde se
+/// reportó (mismos valores que Tarea.origenTipo).
+model NovedadOperativa {
+  id        Int     @id @default(autoincrement())
+  empresa   Empresa @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId String
+
+  conjunto    Conjunto   @relation(fields: [conjuntoId], references: [nit], onDelete: Cascade)
+  conjuntoId  String
+  ubicacion   Ubicacion? @relation(fields: [ubicacionId], references: [id], onDelete: SetNull)
+  ubicacionId Int?
+  elemento    Elemento?  @relation(fields: [elementoId], references: [id], onDelete: SetNull)
+  elementoId  Int?
+  tarea       Tarea?     @relation(fields: [tareaId], references: [id], onDelete: SetNull)
+  tareaId     Int?
+
+  origenTipo String?
+  origenId   Int?
+
+  titulo        String
+  descripcion   String
+  evidencias    String[]                      @default([])
+  clasificacion ClasificacionNovedadOperativa @default(PENDIENTE)
+  estado        EstadoNovedadOperativa        @default(ABIERTA)
+
+  reportadaPorId   String?
+  clasificadaPorId String?
+  clasificadaEn    DateTime?
+  resolucion       String?
+  resueltaPorId    String?
+  resueltaEn       DateTime?
+
+  creadaEn      DateTime @default(now())
+  actualizadaEn DateTime @updatedAt
+
+  solicitudesCotizacion SolicitudCotizacion[]
+
+  @@index([conjuntoId, estado])
+  @@index([empresaId, estado, creadaEn])
+  @@index([origenTipo, origenId])
+  @@index([tareaId])
+  @@map("NovedadOperativa")
+}
+
+/// Proveedor de materiales, químicos o servicios subcontratados. Mínimo y
+/// compartido entre módulos; `documentoNormalizado` es único por empresa
+/// cuando existe (en PostgreSQL los NULL no chocan).
+model Proveedor {
+  id        Int     @id @default(autoincrement())
+  empresa   Empresa @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId String
+
+  nombre               String
+  tipoDocumento        String?
+  documento            String?
+  documentoNormalizado String?
+  contactoNombre       String?
+  telefono             String?
+  correo               String?
+  direccion            String?
+  ciudad               String?
+  /// Qué suministra: MATERIALES, QUIMICOS, HERRAMIENTAS, SUBCONTRATO...
+  categorias           String[] @default([])
+  observaciones        String?
+  activo               Boolean  @default(true)
+
+  creadoPorId   String?
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  costosCotizacion CotizacionCosto[]
+  recursosOrden    OrdenServicioRecurso[]
+
+  @@unique([empresaId, documentoNormalizado])
+  @@index([empresaId, activo])
+  @@map("Proveedor")
+}
+
+// ============================================================================
+// Módulo 01: Gestión integral de piscinas (docs/piscinas.md).
+// Rangos, fórmulas y dosis NUNCA van en el código: los carga un usuario con
+// `piscinas.configurar`, versionados. Cada evaluación y cada dosis guarda la
+// versión que usó, así el historial no cambia si cambian las reglas.
+// ============================================================================
+
+enum TipoEstanque {
+  PISCINA
+  PISCINA_INFANTIL
+  JACUZZI
+  CHAPOTEADERO
+  OTRO
+}
+
+enum FormaEstanque {
+  RECTANGULAR
+  CIRCULAR
+  IRREGULAR
+}
+
+enum MetodoVolumen {
+  RECTANGULAR
+  CIRCULAR
+  ZONAS
+  ZONAS_IGUALES_ESTIMADO
+  MEDICION_TECNICA
+}
+
+enum EstadoOperativoPiscina {
+  HABILITADA
+  EN_MANTENIMIENTO
+  EN_TRATAMIENTO
+  PENDIENTE_VERIFICACION
+  RESTRINGIDA
+  CERRADA_TEMPORALMENTE
+  INACTIVA
+}
+
+/// Estanque (piscina, jacuzzi...) de un conjunto. Es 1:1 con un Elemento del
+/// conjunto, así sus correctivas y preventivas son Tareas normales de ese
+/// elemento. Nunca se borra: se desactiva (`activo`).
+model Piscina {
+  id         Int      @id @default(autoincrement())
+  empresa    Empresa  @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId  String
+  conjunto   Conjunto @relation(fields: [conjuntoId], references: [nit], onDelete: Cascade)
+  conjuntoId String
+  elemento   Elemento @relation(fields: [elementoId], references: [id], onDelete: Restrict)
+  elementoId Int      @unique
+
+  nombre String
+  tipo   TipoEstanque
+  forma  FormaEstanque
+
+  largoM               Decimal? @db.Decimal(8, 3)
+  anchoM               Decimal? @db.Decimal(8, 3)
+  diametroM            Decimal? @db.Decimal(8, 3)
+  profundidadMinM      Decimal? @db.Decimal(6, 3)
+  profundidadMaxM      Decimal? @db.Decimal(6, 3)
+  profundidadPromedioM Decimal? @db.Decimal(6, 3)
+
+  /// Volumen calculado con `metodoVolumen` (src/utils/piscinas/volumen.ts).
+  metodoVolumen         MetodoVolumen?
+  volumenEstimadoM3     Decimal?       @db.Decimal(12, 3)
+  /// true si el cálculo asumió datos (zonas de igual superficie).
+  volumenEsAproximado   Boolean        @default(false)
+  /// Volumen real confirmado: si existe, es el único que usa la dosificación.
+  volumenConfirmadoM3   Decimal?       @db.Decimal(12, 3)
+  volumenConfirmadoPor  String?
+  volumenConfirmadoEn   DateTime?
+  volumenConfirmadoNota String?
+
+  revestimiento         String?
+  sistemaFiltracion     String?
+  bombas                String?
+  capacidadFiltracion   String?
+  sistemaDesinfeccion   String?
+  horarioFuncionamiento String?
+
+  operarios    Operario[]  @relation("PiscinaOperarios")
+  supervisor   Supervisor? @relation(fields: [supervisorId], references: [id], onDelete: SetNull)
+  supervisorId String?
+
+  estadoOperativo EstadoOperativoPiscina @default(HABILITADA)
+  activo          Boolean                @default(true)
+  fotos           String[]               @default([])
+  observaciones   String?
+  /// Control de concurrencia optimista de la ficha.
+  version         Int                    @default(1)
+  creadoEn        DateTime               @default(now())
+  actualizadoEn   DateTime               @updatedAt
+
+  zonas          PiscinaZona[]
+  configuracion  PiscinaParametroConfig[]
+  mediciones     MedicionPiscina[]
+  alertas        AlertaPiscina[]
+  tratamientos   TratamientoPiscina[]
+  laboratorios   ResultadoLaboratorio[]
+  estadoHistoria PiscinaEstadoHistorial[]
+
+  @@index([conjuntoId, activo])
+  @@index([empresaId, estadoOperativo])
+  @@map("Piscina")
+}
+
+model PiscinaZona {
+  id                   Int      @id @default(autoincrement())
+  piscina              Piscina  @relation(fields: [piscinaId], references: [id], onDelete: Cascade)
+  piscinaId            Int
+  orden                Int      @default(0)
+  nombre               String
+  /// null = superficie desconocida (se asumen zonas de igual superficie).
+  areaM2               Decimal? @db.Decimal(10, 3)
+  profundidadPromedioM Decimal  @db.Decimal(6, 3)
+
+  @@index([piscinaId])
+  @@map("PiscinaZona")
+}
+
+/// Catálogo de parámetros del agua por empresa (pH, cloro libre...).
+model ParametroAgua {
+  id          Int     @id @default(autoincrement())
+  empresa     Empresa @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId   String
+  /// Código estable en mayúsculas: PH, CLORO_LIBRE, ALCALINIDAD...
+  codigo      String
+  nombre      String
+  unidad      String
+  descripcion String?
+  decimales   Int     @default(2)
+  orden       Int     @default(100)
+  activo      Boolean @default(true)
+
+  rangos       RangoParametroVersion[]
+  config       PiscinaParametroConfig[]
+  resultados   ResultadoParametro[]
+  alertas      AlertaPiscina[]
+  formulas     FormulaDosificacion[]
+  tratamientos TratamientoPiscina[]
+
+  @@unique([empresaId, codigo])
+  @@map("ParametroAgua")
+}
+
+/// Rango vigente de un parámetro. Inmutable: un cambio crea otra versión y
+/// cierra la anterior (`vigenteHasta`). Semáforo (src/utils/piscinas/evaluacion.ts):
+/// dentro de [minimo, maximo] verde; fuera pero dentro de [criticoMinimo,
+/// criticoMaximo] amarillo; fuera de los críticos rojo; sin rango gris.
+model RangoParametroVersion {
+  id                      Int           @id @default(autoincrement())
+  parametro               ParametroAgua @relation(fields: [parametroId], references: [id], onDelete: Restrict)
+  parametroId             Int
+  version                 Int
+  /// null = aplica a todos los tipos de estanque.
+  tipoEstanque            TipoEstanque?
+  minimo                  Decimal?      @db.Decimal(12, 4)
+  maximo                  Decimal?      @db.Decimal(12, 4)
+  objetivo                Decimal?      @db.Decimal(12, 4)
+  criticoMinimo           Decimal?      @db.Decimal(12, 4)
+  criticoMaximo           Decimal?      @db.Decimal(12, 4)
+  /// Fuente normativa o protocolo aprobado (obligatoria).
+  fuente                  String
+  causasPosibles          String?
+  accionesRecomendadas    String?
+  restriccionesUso        String?
+  /// Una desviación exige revisión técnica antes de cualquier tratamiento.
+  requiereRevisionTecnica Boolean       @default(false)
+  vigenteDesde            DateTime      @default(now())
+  vigenteHasta            DateTime?
+  creadoPorId             String?
+  creadoEn                DateTime      @default(now())
+
+  resultados ResultadoParametro[]
+
+  @@unique([parametroId, version])
+  @@index([parametroId, vigenteHasta])
+  @@map("RangoParametroVersion")
+}
+
+/// Qué parámetros se miden en cada piscina y cada cuánto.
+model PiscinaParametroConfig {
+  id              Int           @id @default(autoincrement())
+  piscina         Piscina       @relation(fields: [piscinaId], references: [id], onDelete: Cascade)
+  piscinaId       Int
+  parametro       ParametroAgua @relation(fields: [parametroId], references: [id], onDelete: Cascade)
+  parametroId     Int
+  /// Cada cuántas horas debe medirse (24 = diario; 8 = tres veces al día).
+  frecuenciaHoras Int           @default(24)
+  obligatorio     Boolean       @default(true)
+  activo          Boolean       @default(true)
+
+  @@unique([piscinaId, parametroId])
+  @@map("PiscinaParametroConfig")
+}
+
+enum EstadoDatoMedicion {
+  MEDIDO
+  NO_MEDIDO
+  INVALIDO
+}
+
+enum SemaforoPiscina {
+  VERDE
+  AMARILLO
+  ROJO
+  GRIS
+}
+
+/// Una toma de mediciones en una piscina. No se edita: si hay un error se
+/// anula (con motivo) y se registra otra. `clienteMedicionId` evita duplicados
+/// cuando la app reintenta un envío.
+model MedicionPiscina {
+  id                Int                     @id @default(autoincrement())
+  piscina           Piscina                 @relation(fields: [piscinaId], references: [id], onDelete: Cascade)
+  piscinaId         Int
+  empresaId         String
+  conjuntoId        String
+  fechaHora         DateTime
+  registradaPorId   String
+  registradaPorRol  String?
+  metodo            String?
+  equipo            String?
+  observaciones     String?
+  evidencias        String[]                @default([])
+  estadoObservado   EstadoOperativoPiscina?
+  clienteMedicionId String?                 @unique
+  sinConexion       Boolean                 @default(false)
+  recibidaEn        DateTime                @default(now())
+  anulada           Boolean                 @default(false)
+  anuladaMotivo     String?
+  anuladaPorId      String?
+  anuladaEn         DateTime?
+
+  resultados ResultadoParametro[]
+
+  @@index([piscinaId, fechaHora])
+  @@index([conjuntoId, fechaHora])
+  @@map("MedicionPiscina")
+}
+
+model ResultadoParametro {
+  id             Int                    @id @default(autoincrement())
+  medicion       MedicionPiscina        @relation(fields: [medicionId], references: [id], onDelete: Cascade)
+  medicionId     Int
+  parametro      ParametroAgua          @relation(fields: [parametroId], references: [id], onDelete: Restrict)
+  parametroId    Int
+  estadoDato     EstadoDatoMedicion
+  /// Solo con estadoDato MEDIDO. Cero es un resultado válido, distinto de "no medido".
+  valor          Decimal?               @db.Decimal(12, 4)
+  unidad         String
+  rangoVersion   RangoParametroVersion? @relation(fields: [rangoVersionId], references: [id], onDelete: Restrict)
+  rangoVersionId Int?
+  semaforo       SemaforoPiscina
+  desviacion     Decimal?               @db.Decimal(12, 4)
+  /// Copia de la evaluación (rango, objetivo, mensaje) tal como se hizo.
+  evaluacionJson Json
+
+  @@unique([medicionId, parametroId])
+  @@index([parametroId])
+  @@map("ResultadoParametro")
+}
+
+enum TipoAlertaPiscina {
+  PARAMETRO
+  LABORATORIO
+}
+
+enum EstadoAlertaPiscina {
+  ABIERTA
+  EN_TRATAMIENTO
+  RESUELTA
+  DESCARTADA
+}
+
+/// Alerta por parámetro fuera de rango o laboratorio desfavorable. Una sola
+/// abierta por piscina y parámetro: `claveAbierta` es única mientras la alerta
+/// está abierta y se vacía al cerrarla (en PostgreSQL los NULL no chocan).
+model AlertaPiscina {
+  id                Int                 @id @default(autoincrement())
+  piscina           Piscina             @relation(fields: [piscinaId], references: [id], onDelete: Cascade)
+  piscinaId         Int
+  empresaId         String
+  conjuntoId        String
+  tipo              TipoAlertaPiscina
+  parametro         ParametroAgua?      @relation(fields: [parametroId], references: [id], onDelete: Restrict)
+  parametroId       Int?
+  nivel             SemaforoPiscina
+  estado            EstadoAlertaPiscina @default(ABIERTA)
+  mensaje           String
+  resultadoOrigenId Int?
+  ultimoResultadoId Int?
+  laboratorioId     Int?
+  escalamientos     Int                 @default(0)
+  claveAbierta      String?             @unique
+  abiertaEn         DateTime            @default(now())
+  actualizadaEn     DateTime            @updatedAt
+  cerradaEn         DateTime?
+  cerradaPorId      String?
+  motivoCierre      String?
+
+  tratamientos TratamientoPiscina[]
+
+  @@index([piscinaId, estado])
+  @@index([empresaId, estado])
+  @@map("AlertaPiscina")
+}
+
+enum CategoriaQuimica {
+  INCREMENTADOR_PH
+  REDUCTOR_PH
+  INCREMENTADOR_ALCALINIDAD
+  DESINFECTANTE
+  ALGICIDA
+  CLARIFICANTE
+  FLOCULANTE
+  CORRECTOR_DUREZA
+  ESTABILIZADOR
+  OTRO
+}
+
+/// Ficha técnica de un producto químico. El producto ES un Insumo del catálogo
+/// (categoría PISCINA), así inventario y consumos usan lo que ya existe.
+model ProductoQuimico {
+  id                    Int              @id @default(autoincrement())
+  empresa               Empresa          @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId             String
+  insumo                Insumo           @relation(fields: [insumoId], references: [id], onDelete: Restrict)
+  insumoId              Int              @unique
+  categoria             CategoriaQuimica
+  fabricante            String?
+  principioActivo       String?
+  concentracion         String?
+  presentacion          String?
+  condicionesAplicacion String?
+  restricciones         String?
+  tiempoEspera          String?
+  epp                   String[]         @default([])
+  fichaTecnicaUrl       String?
+  hojaSeguridadUrl      String?
+  activo                Boolean          @default(true)
+  validadoPorId         String?
+  validadoEn            DateTime?
+  creadoEn              DateTime         @default(now())
+  actualizadoEn         DateTime         @updatedAt
+
+  formulas        FormulaDosificacion[]
+  incompatibles   IncompatibilidadQuimica[] @relation("IncompatibilidadProducto")
+  incompatibleCon IncompatibilidadQuimica[] @relation("IncompatibilidadOtro")
+  tratamientos    TratamientoPiscina[]
+
+  @@index([empresaId, activo])
+  @@map("ProductoQuimico")
+}
+
+model IncompatibilidadQuimica {
+  id                Int             @id @default(autoincrement())
+  producto          ProductoQuimico @relation("IncompatibilidadProducto", fields: [productoId], references: [id], onDelete: Cascade)
+  productoId        Int
+  incompatibleCon   ProductoQuimico @relation("IncompatibilidadOtro", fields: [incompatibleConId], references: [id], onDelete: Cascade)
+  incompatibleConId Int
+  motivo            String
+
+  @@unique([productoId, incompatibleConId])
+  @@map("IncompatibilidadQuimica")
+}
+
+enum EstadoFormulaDosificacion {
+  BORRADOR
+  VALIDADA
+  RETIRADA
+}
+
+/// Fórmula de dosificación tomada de la ficha técnica del producto. Solo las
+/// VALIDADAS calculan. Modelo lineal de referencia:
+///   cantidad = dosisReferencia × (volumen / volumenReferenciaM3) × (cambio / cambioReferencia)
+/// `condicionesJson`: otros parámetros que deben estar medidos y en rango
+/// (ej. alcalinidad para el pH); si no se cumplen, va a revisión técnica.
+model FormulaDosificacion {
+  id                  Int                       @id @default(autoincrement())
+  producto            ProductoQuimico           @relation(fields: [productoId], references: [id], onDelete: Restrict)
+  productoId          Int
+  parametro           ParametroAgua             @relation(fields: [parametroId], references: [id], onDelete: Restrict)
+  parametroId         Int
+  version             Int
+  estado              EstadoFormulaDosificacion @default(BORRADOR)
+  /// SUBIR o BAJAR: hacia dónde mueve el parámetro.
+  direccion           String
+  dosisReferencia     Decimal                   @db.Decimal(12, 4)
+  unidadDosis         String
+  volumenReferenciaM3 Decimal                   @db.Decimal(12, 3)
+  cambioReferencia    Decimal                   @db.Decimal(12, 4)
+  /// Máximo por aplicación, por m³ (en `unidadDosis`). Si se supera, el
+  /// tratamiento se escalona: se aplica el máximo y se vuelve a medir.
+  dosisMaximaPorM3    Decimal?                  @db.Decimal(12, 4)
+  condicionesJson     Json?
+  requiereAprobacion  Boolean                   @default(false)
+  tiempoEsperaHoras   Int?
+  fuente              String
+  validadoPorId       String?
+  validadoEn          DateTime?
+  creadoPorId         String?
+  creadoEn            DateTime                  @default(now())
+
+  tratamientos TratamientoPiscina[]
+
+  @@unique([productoId, parametroId, version])
+  @@index([parametroId, estado])
+  @@map("FormulaDosificacion")
+}
+
+enum EstadoTratamientoPiscina {
+  /// Faltan datos (volumen, fórmula, condiciones): no hay dosis.
+  REVISION_TECNICA
+  PENDIENTE_APROBACION
+  /// Autorizado y con tarea; "aplicado" se deduce del cierre de la tarea.
+  AUTORIZADO
+  VERIFICADO_EFECTIVO
+  NO_EFECTIVO
+  NO_APLICADO
+  CANCELADO
+}
+
+/// Tratamiento propuesto para una alerta, con todo lo que usó para calcularse.
+model TratamientoPiscina {
+  id                      Int                      @id @default(autoincrement())
+  piscina                 Piscina                  @relation(fields: [piscinaId], references: [id], onDelete: Cascade)
+  piscinaId               Int
+  empresaId               String
+  conjuntoId              String
+  alerta                  AlertaPiscina            @relation(fields: [alertaId], references: [id], onDelete: Cascade)
+  alertaId                Int
+  parametro               ParametroAgua?           @relation(fields: [parametroId], references: [id], onDelete: Restrict)
+  parametroId             Int?
+  tarea                   Tarea?                   @relation(fields: [tareaId], references: [id], onDelete: SetNull)
+  tareaId                 Int?                     @unique
+  estado                  EstadoTratamientoPiscina
+  motivoRevision          String?
+  producto                ProductoQuimico?         @relation(fields: [productoId], references: [id], onDelete: Restrict)
+  productoId              Int?
+  formula                 FormulaDosificacion?     @relation(fields: [formulaId], references: [id], onDelete: Restrict)
+  formulaId               Int?
+  formulaVersion          Int?
+  volumenUsadoM3          Decimal?                 @db.Decimal(12, 3)
+  valorInicial            Decimal?                 @db.Decimal(12, 4)
+  objetivo                Decimal?                 @db.Decimal(12, 4)
+  cantidadRecomendada     Decimal?                 @db.Decimal(12, 4)
+  cantidadAutorizada      Decimal?                 @db.Decimal(12, 4)
+  unidad                  String?
+  escalonado              Boolean                  @default(false)
+  calculoJson             Json
+  requiereAprobacion      Boolean                  @default(false)
+  aprobadoPorId           String?
+  aprobadoEn              DateTime?
+  cantidadAplicada        Decimal?                 @db.Decimal(12, 4)
+  motivoDiferencia        String?
+  verificacionResultadoId Int?
+  verificadoPorId         String?
+  verificadoEn            DateTime?
+  observacionVerificacion String?
+  creadoEn                DateTime                 @default(now())
+  actualizadoEn           DateTime                 @updatedAt
+
+  @@index([piscinaId, estado])
+  @@index([alertaId])
+  @@index([empresaId, estado])
+  @@map("TratamientoPiscina")
+}
+
+enum TipoAnalisisLaboratorio {
+  FISICOQUIMICO
+  MICROBIOLOGICO
+}
+
+enum ConceptoLaboratorio {
+  PENDIENTE
+  FAVORABLE
+  DESFAVORABLE
+}
+
+/// Análisis de laboratorio con su informe original (Drive). Un resultado
+/// microbiológico desfavorable abre alerta y revisión técnica; nunca una dosis.
+model ResultadoLaboratorio {
+  id              Int                     @id @default(autoincrement())
+  piscina         Piscina                 @relation(fields: [piscinaId], references: [id], onDelete: Cascade)
+  piscinaId       Int
+  empresaId       String
+  conjuntoId      String
+  laboratorio     String
+  tipo            TipoAnalisisLaboratorio
+  fechaMuestra    DateTime
+  fechaResultado  DateTime?
+  /// [{ parametro, valor, unidad, rango, cumple }]
+  resultadosJson  Json
+  concepto        ConceptoLaboratorio     @default(PENDIENTE)
+  archivoUrl      String?
+  observaciones   String?
+  registradoPorId String
+  revisadoPorId   String?
+  revisadoEn      DateTime?
+  alertaId        Int?
+  creadoEn        DateTime                @default(now())
+
+  @@index([piscinaId, fechaMuestra])
+  @@map("ResultadoLaboratorio")
+}
+
+model PiscinaEstadoHistorial {
+  id                    Int                    @id @default(autoincrement())
+  piscina               Piscina                @relation(fields: [piscinaId], references: [id], onDelete: Cascade)
+  piscinaId             Int
+  estadoAnterior        EstadoOperativoPiscina
+  estadoNuevo           EstadoOperativoPiscina
+  motivo                String
+  condicionesReapertura String?
+  /// Pendientes que había al decidir (alertas, mediciones faltantes...).
+  contextoJson          Json?
+  actorId               String
+  actorRol              String?
+  creadoEn              DateTime               @default(now())
+
+  @@index([piscinaId, creadoEn])
+  @@map("PiscinaEstadoHistorial")
+}
+
+// ============================================================================
+// Módulo 02: Cotizaciones y órdenes de servicio (docs/comercial.md).
+// Dinero en Decimal(14,2); los impuestos los define contabilidad
+// (TratamientoTributario validado). Una versión emitida no se modifica.
+// ============================================================================
+
+enum ModoAiu {
+  NO_APLICA
+  /// El AIU se suma al precio base.
+  ADICIONADO
+  /// El precio comercial ya incluye el AIU (se desglosa sin sumarlo).
+  INCLUIDO
+}
+
+enum BaseIva {
+  NINGUNA
+  AIU
+  UTILIDAD
+  SUBTOTAL
+  SUBTOTAL_AIU
+}
+
+/// Línea de negocio: CI Control Instalo, CH Control Hogar, CS Institucional.
+model LineaNegocio {
+  id                          Int      @id @default(autoincrement())
+  empresa                     Empresa  @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId                   String
+  codigo                      String
+  nombre                      String
+  colorPrincipal              String?
+  colorAcento                 String?
+  /// Logo de la línea (PNG/JPG) para documentos; si no hay, el corporativo.
+  logoBytes                   Bytes?
+  logoMimeType                String?
+  vigenciaDias                Int      @default(15)
+  condicionesPorDefecto       String?
+  /// Las cotizaciones pasan por revisión interna antes de emitirse.
+  requiereAutorizacionInterna Boolean  @default(false)
+  activo                      Boolean  @default(true)
+  creadoEn                    DateTime @default(now())
+  actualizadoEn               DateTime @updatedAt
+
+  conceptos    ConceptoCatalogo[]
+  cotizaciones Cotizacion[]
+  ordenes      OrdenServicio[]
+
+  @@unique([empresaId, codigo])
+  @@map("LineaNegocio")
+}
+
+/// Tratamiento tributario validado por contabilidad (AIU e IVA por concepto).
+/// Las cotizaciones guardan una copia: cambiarlo no altera documentos emitidos.
+model TratamientoTributario {
+  id                Int       @id @default(autoincrement())
+  empresa           Empresa   @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId         String
+  codigo            String
+  nombre            String
+  descripcion       String?
+  modoAiu           ModoAiu
+  administracionPct Decimal   @default(0) @db.Decimal(5, 2)
+  imprevistosPct    Decimal   @default(0) @db.Decimal(5, 2)
+  utilidadPct       Decimal   @default(0) @db.Decimal(5, 2)
+  baseIva           BaseIva
+  tarifaIvaPct      Decimal   @default(0) @db.Decimal(5, 2)
+  notaContable      String?
+  validadoPorId     String?
+  validadoEn        DateTime?
+  activo            Boolean   @default(true)
+  creadoEn          DateTime  @default(now())
+  actualizadoEn     DateTime  @updatedAt
+
+  conceptos ConceptoCatalogo[]
+
+  @@unique([empresaId, codigo])
+  @@map("TratamientoTributario")
+}
+
+/// Catálogo de servicios frecuentes. El precio se copia en cada cotización.
+model ConceptoCatalogo {
+  id               Int                    @id @default(autoincrement())
+  empresa          Empresa                @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId        String
+  linea            LineaNegocio?          @relation(fields: [lineaId], references: [id], onDelete: SetNull)
+  lineaId          Int?
+  codigo           String
+  nombre           String
+  descripcion      String?
+  unidad           String
+  precioReferencia Decimal                @db.Decimal(14, 2)
+  costoReferencia  Decimal?               @db.Decimal(14, 2)
+  tratamiento      TratamientoTributario? @relation(fields: [tratamientoId], references: [id], onDelete: SetNull)
+  tratamientoId    Int?
+  activo           Boolean                @default(true)
+  creadoEn         DateTime               @default(now())
+  actualizadoEn    DateTime               @updatedAt
+
+  @@unique([empresaId, codigo])
+  @@map("ConceptoCatalogo")
+}
+
+enum OrigenSolicitudCotizacion {
+  ADMINISTRACION
+  NOVEDAD
+  INSPECCION
+  RESIDENTE
+  PARTICULAR
+  CORRECTIVO
+  TRABAJADOR
+  OPORTUNIDAD
+  PISCINA
+  OTRO
+}
+
+enum EstadoSolicitudCotizacion {
+  NUEVA
+  EN_COTIZACION
+  COTIZADA
+  DESCARTADA
+}
+
+model SolicitudCotizacion {
+  id             Int                       @id @default(autoincrement())
+  empresa        Empresa                   @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId      String
+  cliente        ClienteComercial          @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  clienteId      Int
+  lineaCodigo    String?
+  origen         OrigenSolicitudCotizacion
+  /// Registro de origen (piscina, alerta...) cuando no es una novedad.
+  origenId       Int?
+  novedad        NovedadOperativa?         @relation(fields: [novedadId], references: [id], onDelete: SetNull)
+  novedadId      Int?
+  fecha          DateTime                  @default(now())
+  solicitante    String
+  descripcion    String
+  ubicacion      String?
+  evidencias     String[]                  @default([])
+  prioridad      Int                       @default(2)
+  responsableId  String?
+  estado         EstadoSolicitudCotizacion @default(NUEVA)
+  motivoDescarte String?
+  creadoPorId    String
+  creadoEn       DateTime                  @default(now())
+  actualizadoEn  DateTime                  @updatedAt
+
+  cotizaciones Cotizacion[]
+
+  @@index([empresaId, estado])
+  @@index([novedadId])
+  @@map("SolicitudCotizacion")
+}
+
+enum EstadoCotizacion {
+  BORRADOR
+  EN_REVISION
+  AUTORIZADA
+  ENVIADA
+  APROBADA
+  RECHAZADA
+  REQUIERE_MODIFICACION
+  ANULADA
+}
+
+enum EstadoVersionCotizacion {
+  BORRADOR
+  EMITIDA
+  REEMPLAZADA
+  APROBADA
+  RECHAZADA
+  ANULADA
+}
+
+/// Cotización (cabecera). "Vencida" y "pendiente de respuesta" se calculan
+/// con la vigencia de la versión emitida; no se guardan.
+model Cotizacion {
+  id            Int                  @id @default(autoincrement())
+  empresa       Empresa              @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId     String
+  linea         LineaNegocio         @relation(fields: [lineaId], references: [id], onDelete: Restrict)
+  lineaId       Int
+  /// CI-COT-2026-0001: no cambia nunca (tampoco la línea).
+  codigo        String
+  numero        Int
+  anio          Int
+  cliente       ClienteComercial     @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  clienteId     Int
+  solicitud     SolicitudCotizacion? @relation(fields: [solicitudId], references: [id], onDelete: SetNull)
+  solicitudId   Int?
+  estado        EstadoCotizacion     @default(BORRADOR)
+  versionActual Int                  @default(1)
+  responsableId String
+  duplicadaDeId Int?
+  anuladaMotivo String?
+  /// Control de concurrencia optimista.
+  version       Int                  @default(1)
+  creadoPorId   String
+  creadoEn      DateTime             @default(now())
+  actualizadoEn DateTime             @updatedAt
+
+  versiones CotizacionVersion[]
+  orden     OrdenServicio?
+
+  @@unique([empresaId, codigo])
+  @@index([empresaId, estado])
+  @@index([clienteId])
+  @@map("Cotizacion")
+}
+
+/// Versión de una cotización. Mientras es BORRADOR se edita; al emitirse se
+/// congela con copia del cliente, conceptos, impuestos y PDF (`pdfBytes`).
+model CotizacionVersion {
+  id               Int                     @id @default(autoincrement())
+  cotizacion       Cotizacion              @relation(fields: [cotizacionId], references: [id], onDelete: Cascade)
+  cotizacionId     Int
+  numero           Int
+  estado           EstadoVersionCotizacion @default(BORRADOR)
+  fechaEmision     DateTime?
+  fechaVencimiento DateTime?
+  vigenciaDias     Int                     @default(15)
+  titulo           String
+  objeto           String?
+  alcance          String?
+  condiciones      String?
+  inclusiones      String?
+  exclusiones      String?
+  formaPago        String?
+  tiempoEjecucion  String?
+  garantia         String?
+  observaciones    String?
+  clienteSnapshot  Json?
+  subtotal         Decimal                 @default(0) @db.Decimal(14, 2)
+  descuentos       Decimal                 @default(0) @db.Decimal(14, 2)
+  aiu              Decimal                 @default(0) @db.Decimal(14, 2)
+  baseGravable     Decimal                 @default(0) @db.Decimal(14, 2)
+  iva              Decimal                 @default(0) @db.Decimal(14, 2)
+  total            Decimal                 @default(0) @db.Decimal(14, 2)
+  totalesJson      Json?
+  motivoCambio     String?
+  adjuntos         String[]                @default([])
+  pdfBytes         Bytes?
+  pdfSha256        String?
+  creadaPorId      String
+  emitidaPorId     String?
+  creadoEn         DateTime                @default(now())
+  actualizadoEn    DateTime                @updatedAt
+
+  items    CotizacionItem[]
+  costos   CotizacionCosto[]
+  envios   CotizacionEnvio[]
+  decision CotizacionDecision?
+  enlaces  CotizacionEnlace[]
+  ordenes  OrdenServicio[]
+
+  @@unique([cotizacionId, numero])
+  @@map("CotizacionVersion")
+}
+
+model CotizacionItem {
+  id                  Int               @id @default(autoincrement())
+  version             CotizacionVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  versionId           Int
+  orden               Int               @default(0)
+  conceptoId          Int?
+  descripcion         String
+  unidad              String
+  cantidad            Decimal           @db.Decimal(14, 4)
+  precioUnitario      Decimal           @db.Decimal(14, 2)
+  descuento           Decimal           @default(0) @db.Decimal(14, 2)
+  tratamientoId       Int?
+  /// Copia del tratamiento tributario con el que se calculó la línea.
+  tratamientoSnapshot Json
+  base                Decimal           @default(0) @db.Decimal(14, 2)
+  aiu                 Decimal           @default(0) @db.Decimal(14, 2)
+  baseGravable        Decimal           @default(0) @db.Decimal(14, 2)
+  iva                 Decimal           @default(0) @db.Decimal(14, 2)
+  total               Decimal           @default(0) @db.Decimal(14, 2)
+
+  @@index([versionId])
+  @@map("CotizacionItem")
+}
+
+enum CategoriaCostoCotizacion {
+  MANO_OBRA
+  MATERIALES
+  HERRAMIENTAS
+  EQUIPOS
+  TRANSPORTE
+  PROVEEDORES
+  SUBCONTRATISTAS
+  OTROS_DIRECTOS
+  INDIRECTOS
+}
+
+/// Costo interno estimado (solo con `cotizaciones.costos_ver`; nunca en el PDF).
+model CotizacionCosto {
+  id            Int                      @id @default(autoincrement())
+  version       CotizacionVersion        @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  versionId     Int
+  categoria     CategoriaCostoCotizacion
+  descripcion   String
+  cantidad      Decimal                  @db.Decimal(14, 4)
+  costoUnitario Decimal                  @db.Decimal(14, 2)
+  total         Decimal                  @db.Decimal(14, 2)
+  proveedor     Proveedor?               @relation(fields: [proveedorId], references: [id], onDelete: SetNull)
+  proveedorId   Int?
+
+  @@index([versionId])
+  @@map("CotizacionCosto")
+}
+
+enum CanalEnvioCotizacion {
+  CORREO
+  WHATSAPP
+  ENLACE
+  PRESENCIAL
+  OTRO
+}
+
+/// Envío registrado. Sin proveedor de correo integrado, el registro es manual:
+/// nunca se afirma una entrega sin evidencia.
+model CotizacionEnvio {
+  id            Int                  @id @default(autoincrement())
+  version       CotizacionVersion    @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  versionId     Int
+  canal         CanalEnvioCotizacion
+  destinatario  String
+  /// MANUAL o PROVEEDOR.
+  tipoRegistro  String               @default("MANUAL")
+  /// REGISTRADO o ENTREGA_CONFIRMADA (con evidencia).
+  estadoEntrega String               @default("REGISTRADO")
+  evidencias    String[]             @default([])
+  observaciones String?
+  usuarioId     String
+  fecha         DateTime             @default(now())
+
+  @@index([versionId])
+  @@map("CotizacionEnvio")
+}
+
+enum DecisionCliente {
+  APROBADA
+  RECHAZADA
+  MODIFICACION_SOLICITADA
+}
+
+/// Respuesta del cliente a UNA versión (única por versión: no hay dobles).
+model CotizacionDecision {
+  id                Int               @id @default(autoincrement())
+  version           CotizacionVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  versionId         Int               @unique
+  decision          DecisionCliente
+  /// MANUAL (registrada por el equipo) o ENLACE (el cliente en la página pública).
+  canal             String
+  nombre            String
+  identificacion    String?
+  cargo             String?
+  medio             String
+  soporteReferencia String?
+  evidencias        String[]          @default([])
+  observaciones     String?
+  registradaPorId   String?
+  enlaceId          Int?
+  ip                String?
+  userAgent         String?
+  fecha             DateTime          @default(now())
+
+  @@map("CotizacionDecision")
+}
+
+/// Enlace de consulta y aceptación. Solo se guarda el hash del token.
+model CotizacionEnlace {
+  id           Int               @id @default(autoincrement())
+  version      CotizacionVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  versionId    Int
+  tokenHash    String            @unique
+  expiraEn     DateTime
+  revocadoEn   DateTime?
+  creadoPorId  String
+  creadoEn     DateTime          @default(now())
+  ultimoAcceso DateTime?
+  accesos      Int               @default(0)
+
+  @@index([versionId])
+  @@map("CotizacionEnlace")
+}
+
+enum EstadoOrdenServicio {
+  BORRADOR
+  PENDIENTE_PROGRAMACION
+  PROGRAMADA
+  PENDIENTE_MATERIALES
+  CONFIRMADA
+  EN_EJECUCION
+  SUSPENDIDA
+  PENDIENTE_VERIFICACION
+  EJECUTADA
+  ENTREGADA
+  CERRADA
+  CANCELADA
+}
+
+/// Orden de servicio: una por cotización aprobada. El alcance aprobado se copia
+/// y no se edita; la operación organiza fechas, personas, actividades y recursos.
+model OrdenServicio {
+  id                     Int                 @id @default(autoincrement())
+  empresa                Empresa             @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId              String
+  linea                  LineaNegocio        @relation(fields: [lineaId], references: [id], onDelete: Restrict)
+  lineaId                Int
+  codigo                 String
+  numero                 Int
+  anio                   Int
+  cotizacion             Cotizacion          @relation(fields: [cotizacionId], references: [id], onDelete: Restrict)
+  cotizacionId           Int                 @unique
+  versionAprobada        CotizacionVersion   @relation(fields: [versionAprobadaId], references: [id], onDelete: Restrict)
+  versionAprobadaId      Int
+  cliente                ClienteComercial    @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  clienteId              Int
+  /// Conjunto donde se ejecuta: el del cliente o la sede técnica.
+  conjunto               Conjunto            @relation(fields: [conjuntoId], references: [nit], onDelete: Restrict)
+  conjuntoId             String
+  ubicacion              Ubicacion?          @relation(fields: [ubicacionId], references: [id], onDelete: SetNull)
+  ubicacionId            Int?
+  elementoId             Int?
+  direccionServicio      String?
+  estado                 EstadoOrdenServicio @default(BORRADOR)
+  alcanceSnapshot        Json
+  fechaInicio            DateTime?
+  fechaFin               DateTime?
+  operariosIds           String[]            @default([])
+  responsableOperarioId  String?
+  supervisorId           String?
+  instruccionesSeguridad String?
+  evidenciasRequeridas   String?
+  instruccionesAcceso    String?
+  observaciones          String?
+  emitidaEn              DateTime?
+  cerradaEn              DateTime?
+  canceladaMotivo        String?
+  version                Int                 @default(1)
+  creadoPorId            String
+  creadoEn               DateTime            @default(now())
+  actualizadoEn          DateTime            @updatedAt
+
+  actividades OrdenServicioActividad[]
+  recursos    OrdenServicioRecurso[]
+  eventos     OrdenServicioEvento[]
+  entrega     OrdenServicioEntrega?
+  facturacion SolicitudFacturacion?
+
+  @@unique([empresaId, codigo])
+  @@index([empresaId, estado])
+  @@index([conjuntoId])
+  @@map("OrdenServicio")
+}
+
+/// Actividad planeada de la orden; al emitir se vuelve una Tarea (1:1).
+model OrdenServicioActividad {
+  id              Int           @id @default(autoincrement())
+  orden           OrdenServicio @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  ordenId         Int
+  posicion        Int           @default(0)
+  descripcion     String
+  fechaInicio     DateTime
+  fechaFin        DateTime
+  duracionMinutos Int
+  tarea           Tarea?        @relation(fields: [tareaId], references: [id], onDelete: SetNull)
+  tareaId         Int?          @unique
+  /// PLANEADA, PROGRAMADA (con tarea) o CANCELADA.
+  estado          String        @default("PLANEADA")
+
+  @@index([ordenId])
+  @@map("OrdenServicioActividad")
+}
+
+enum TipoRecursoOrden {
+  MATERIAL
+  HERRAMIENTA
+  EQUIPO
+  EPP
+  SERVICIO_PROVEEDOR
+  SUBCONTRATO
+}
+
+enum EstadoRecursoOrden {
+  REQUERIDO
+  RESERVADO
+  ENTREGADO
+  DEVUELTO
+  CONSUMIDO
+  FALTANTE
+  CANCELADO
+}
+
+model OrdenServicioRecurso {
+  id             Int                @id @default(autoincrement())
+  orden          OrdenServicio      @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  ordenId        Int
+  tipo           TipoRecursoOrden
+  descripcion    String
+  insumoId       Int?
+  herramientaId  Int?
+  cantidad       Decimal            @db.Decimal(14, 4)
+  unidad         String
+  costoEstimado  Decimal?           @db.Decimal(14, 2)
+  costoReal      Decimal?           @db.Decimal(14, 2)
+  proveedor      Proveedor?         @relation(fields: [proveedorId], references: [id], onDelete: SetNull)
+  proveedorId    Int?
+  estado         EstadoRecursoOrden @default(REQUERIDO)
+  responsableId  String?
+  fechaRequerida DateTime?
+  observaciones  String?
+  actualizadoEn  DateTime           @updatedAt
+
+  @@index([ordenId])
+  @@map("OrdenServicioRecurso")
+}
+
+/// Historial de la orden (programación, reprogramaciones con motivo,
+/// suspensiones, cancelación, verificación...). Solo se agregan filas.
+model OrdenServicioEvento {
+  id                Int           @id @default(autoincrement())
+  orden             OrdenServicio @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  ordenId           Int
+  tipo              String
+  motivo            String?
+  antesJson         Json?
+  despuesJson       Json?
+  notificadoCliente Boolean       @default(false)
+  evidencias        String[]      @default([])
+  actorId           String
+  actorRol          String?
+  creadoEn          DateTime      @default(now())
+
+  @@index([ordenId, creadoEn])
+  @@map("OrdenServicioEvento")
+}
+
+/// Verificación del supervisor y entrega al cliente (acta).
+model OrdenServicioEntrega {
+  id                  Int           @id @default(autoincrement())
+  orden               OrdenServicio @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  ordenId             Int           @unique
+  conceptoSupervision String
+  verificadoPorId     String
+  verificadoEn        DateTime      @default(now())
+  aceptadaPorCliente  Boolean       @default(false)
+  nombreRecibe        String?
+  medioAceptacion     String?
+  aceptadaEn          DateTime?
+  evidencias          String[]      @default([])
+  observaciones       String?
+  actaPdfBytes        Bytes?
+
+  @@map("OrdenServicioEntrega")
+}
+
+enum EstadoSolicitudFacturacion {
+  PENDIENTE
+  EN_PROCESO
+  FACTURADA
+  ANULADA
+}
+
+/// Solicitud de facturación. No emite factura electrónica: registra el número
+/// de la factura hecha en el sistema externo (World Office u otro).
+model SolicitudFacturacion {
+  id                   Int                        @id @default(autoincrement())
+  empresa              Empresa                    @relation(fields: [empresaId], references: [nit], onDelete: Cascade)
+  empresaId            String
+  orden                OrdenServicio              @relation(fields: [ordenId], references: [id], onDelete: Restrict)
+  ordenId              Int                        @unique
+  estado               EstadoSolicitudFacturacion @default(PENDIENTE)
+  valor                Decimal                    @db.Decimal(14, 2)
+  numeroFacturaExterna String?
+  sistemaExterno       String?
+  fechaFactura         DateTime?
+  solicitadaPorId      String
+  observaciones        String?
+  creadoEn             DateTime                   @default(now())
+  actualizadoEn        DateTime                   @updatedAt
+
+  @@index([empresaId, estado])
+  @@map("SolicitudFacturacion")
+}
+
+/// Costo unitario (COP por la unidad del insumo) de un insumo del catálogo.
+/// Va aparte de Insumo para que ningún listado de insumos lo exponga (los
+/// leen administradores, operarios y el MCP): solo se lee y se cambia por
+/// /comercial/costos-insumos con `cotizaciones.costos_ver`. Cada cambio queda
+/// en AuditoriaEvento (módulo INVENTARIO) con el valor anterior.
+model CostoInsumo {
+  insumoId         Int      @id
+  insumo           Insumo   @relation(fields: [insumoId], references: [id], onDelete: Cascade)
+  empresaId        String
+  costoUnitario    Decimal  @db.Decimal(14, 2)
+  nota             String?
+  actualizadoPorId String
+  creadoEn         DateTime @default(now())
+  actualizadoEn    DateTime @updatedAt
+
+  @@index([empresaId])
+  @@map("CostoInsumo")
+}
+
+/**
+ * =========================================
+ * EXPEDIENTE LABORAL (docs/expediente-laboral.md)
+ * =========================================
+ */
+
+/// Las categorías son fijas: agrupan los documentos en la pantalla y deciden
+/// reglas (los de RETIRO solo se exigen a personas inactivas).
+enum CategoriaDocumentoLaboral {
+  CONTRATACION
+  SEGURIDAD_SOCIAL
+  IDENTIFICACION_HOJA_VIDA
+  FORMACION_CERTIFICACIONES
+  SALUD_OCUPACIONAL
+  RETIRO
+  OTROS
+}
+
+enum EstadoDocumentoLaboral {
+  VIGENTE
+  REEMPLAZADO
+  ANULADO
+}
+
+enum OrigenDocumentoLaboral {
+  CREACION_USUARIO
+  EXPEDIENTE
+  CARGA_MASIVA
+  MIGRACION
+}
+
+/// Tipos de documento laboral de cada empresa. El catálogo base se crea solo
+/// (ExpedienteLaboralService.asegurarCatalogo) y después se edita. Los de
+/// `sistema` tienen un comportamiento atado a su código (cursos y examen
+/// encienden el interruptor del operario; certificados de afiliación se
+/// marcan "por actualizar" si cambia la entidad): no cambian de categoría.
+/// Ningún tipo se borra: se desactiva.
+model TipoDocumentoLaboral {
+  id                     Int                       @id @default(autoincrement())
+  empresa                Empresa                   @relation(fields: [empresaId], references: [nit], onDelete: Restrict)
+  empresaId              String
+  codigo                 String
+  nombre                 String
+  categoria              CategoriaDocumentoLaboral
+  descripcion            String?
+  /// Otrosí, certificaciones...: varios vigentes a la vez.
+  permiteVarios          Boolean                   @default(false)
+  manejaVencimiento      Boolean                   @default(false)
+  diasAvisoVencimiento   Int                       @default(30)
+  /// Obligatorio si el rol de la persona está aquí...
+  requeridoParaRoles     Rol[]                     @default([])
+  /// ...o si alguna función del operario está aquí.
+  requeridoParaFunciones TipoFuncion[]             @default([])
+  sistema                Boolean                   @default(false)
+  activo                 Boolean                   @default(true)
+  orden                  Int                       @default(0)
+  creadoEn               DateTime                  @default(now())
+  actualizadoEn          DateTime                  @updatedAt
+
+  documentos DocumentoLaboral[]
+
+  @@unique([empresaId, codigo])
+  @@index([empresaId, activo])
+  @@map("TipoDocumentoLaboral")
+}
+
+/// Una fila por versión de cada documento del expediente. Cuelga de Usuario
+/// (no del rol): sobrevive a cambios de rol, traslados y retiro. La historia
+/// es inmutable: reemplazar crea la versión n+1 y deja la anterior
+/// REEMPLAZADO con su archivo; anular es lógico y conserva el archivo. El id
+/// de Drive nunca sale en respuestas: el archivo se sirve solo por
+/// /expedientes/documentos/:id/archivo. Exactamente uno de driveFileId o
+/// urlExterna (CHECK en la migración).
+model DocumentoLaboral {
+  id                    Int                    @id @default(autoincrement())
+  empresa               Empresa                @relation(fields: [empresaId], references: [nit], onDelete: Restrict)
+  empresaId             String
+  usuario               Usuario                @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  usuarioId             String
+  tipoDocumento         TipoDocumentoLaboral   @relation(fields: [tipoDocumentoId], references: [id], onDelete: Restrict)
+  tipoDocumentoId       Int
+  /// Igual para todas las versiones de un mismo documento.
+  cadenaId              String
+  version               Int                    @default(1)
+  /// Versión que esta reemplazó (null en la primera).
+  reemplazaAId          Int?
+  reemplazaA            DocumentoLaboral?      @relation("VersionesDocumentoLaboral", fields: [reemplazaAId], references: [id], onDelete: Restrict)
+  reemplazos            DocumentoLaboral[]     @relation("VersionesDocumentoLaboral")
+  estado                EstadoDocumentoLaboral @default(VIGENTE)
+  origen                OrigenDocumentoLaboral @default(EXPEDIENTE)
+  driveFileId           String?                @unique
+  /// Solo enlaces heredados que no se pudieron copiar (migración).
+  urlExterna            String?
+  nombreArchivo         String
+  mimeType              String?
+  tamanoBytes           Int?
+  sha256                String?
+  fechaExpedicion       DateTime?              @db.Date
+  fechaVencimiento      DateTime?              @db.Date
+  observaciones         String?
+  /// P. ej. cambió la EPS en la hoja de vida y el certificado es de la anterior.
+  requiereActualizacion Boolean                @default(false)
+  motivoActualizacion   String?
+  /// Sin llave foránea: el registro sobrevive a su autor.
+  subidoPorId           String
+  subidoPorNombre       String?
+  creadoEn              DateTime               @default(now())
+  actualizadoEn         DateTime               @updatedAt
+  anuladoPorId          String?
+  anuladoPorNombre      String?
+  anuladoEn             DateTime?
+  motivoAnulacion       String?
+
+  @@index([empresaId, usuarioId, estado])
+  @@index([empresaId, estado, fechaVencimiento])
+  @@index([cadenaId])
+  @@index([reemplazaAId])
+  @@index([empresaId, sha256])
+  @@map("DocumentoLaboral")
 }
