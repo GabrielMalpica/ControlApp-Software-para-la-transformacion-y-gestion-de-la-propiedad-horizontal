@@ -1,0 +1,12 @@
+caddy:443 {
+	tls internal
+	reverse_proxy wordpress:80
+}
+
+# Mismo puente, accesible desde fuera de Docker (tu backend nativo con
+# `npm run dev`, que corre en Windows y no ve el DNS interno "caddy").
+# Publicado en el host como localhost:8443 -ver docker-compose.yml.
+localhost:443 {
+	tls internal
+	reverse_proxy wordpress:80
+}

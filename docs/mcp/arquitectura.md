@@ -1,0 +1,169 @@
+# MCP de ControlApp: arquitectura y seguridad
+
+Interfaz oficial para que **solo gerentes habilitados** usen ControlApp desde Claude o ChatGPT con lenguaje natural, sin saltarse permisos, reglas de negocio, confirmaciones ni auditoría.
+
+> El MCP no protege ControlApp de agentes externos. Quien ignore el MCP y llame la API directo encuentra los mismos límites porque la API se endureció antes (ver `docs/convenciones-seguridad.md`, "Sesiones"). El MCP es un canal oficial y controlado, no una barrera.
+
+## Piezas
+
+```
+Claude / ChatGPT (servidores de Anthropic / OpenAI)
+      │ HTTPS · Streamable HTTP sin sesión (MCP 2026-07-28 y clientes de 2025)
+      ▼
+servicio controlapp-mcp  (proceso aparte: `npm run start:mcp`, src/mcp/servidor.ts)
+ ├─ /.well-known/oauth-protected-resource[/mcp]   RFC 9728
+ ├─ /.well-known/oauth-authorization-server        RFC 8414
+ ├─ /oauth/authorize · /oauth/login · /oauth/consentir · /oauth/token · /oauth/revoke · /oauth/jwks
+ └─ /mcp   → autenticación (src/mcp/acceso.ts) → SDK MCP v2 (src/mcp/servidorMcp.ts)
+              → herramienta (src/mcp/herramientas/*) → ejecutor (scope, límites, bitácora, origen MCP)
+              → caso de uso (src/aplicacion/*) → services de siempre → Prisma
+API REST (servicio existente)
+ └─ /integraciones-ia/*   panel del gerente (src/routes/IntegracionesIa.ts)
+```
+
+- **Una sola lógica.** Las herramientas solo llaman a `src/aplicacion/*`, que usa los mismos services que la app (`GerenteService.trasladarOperario`, `ConjuntoNecesidadService.asignarOperario` con `PlazaTitularSync`, `AsistenciaService`, etc.). Una prueba de CI (`mcp-catalogo.unit.test.ts`) falla si una herramienta importa Prisma o services.
+- **Políticas sin Express.** `src/aplicacion/politicas.ts` (permiso efectivo del rol, conjunto de la empresa y en alcance, operario de la empresa) y `alcanceConjuntos` aplican las mismas reglas que los middlewares de la API.
+- **Tokens separados.** El MCP firma con su propia clave EC (ES256), con emisor y audiencia `https://<mcp>/mcp`. Un token de la API no sirve en el MCP, ni al revés (`jwtSesion.ts` exige `aud=controlapp-api`).
+
+## Quién puede usarlo
+
+Lo decide `evaluarGerente` (`src/mcp/estado.ts`) en el login, en el consentimiento, al emitir y renovar tokens y en **cada** llamada (caché de 30 s). La persona debe:
+
+- tener un usuario activo con rol `gerente`;
+- tener perfil `Gerente` con empresa;
+- tener `Gerente.mcpHabilitado = true`, que viene apagado y se activa con `npm run mcp:gerente`.
+
+Administrador, jefe de operaciones, supervisor, operario y residente reciben `access_denied`, aunque tengan permisos amplios en la app.
+
+## Autorización (OAuth 2.1)
+
+1. El cliente llama `/mcp` sin token. Recibe `401` con `WWW-Authenticate: Bearer resource_metadata=…, scope="<lecturas>"`.
+2. Descubre el servidor de autorización. El servidor anuncia:
+   - PKCE `S256`;
+   - `token_endpoint_auth_methods_supported: ["none"]`;
+   - `client_id_metadata_document_supported: true`;
+   - `authorization_response_iss_parameter_supported: true`;
+   - **sin `registration_endpoint`**: DCR está apagado.
+3. **Clientes permitidos.** Solo los Client ID Metadata Documents publicados bajo `https://claude.ai/`, `https://claude.com/` y `https://chatgpt.com/` (`MCP_CLIENTES_PERMITIDOS`).
+   - El documento se descarga sin seguir redirecciones, con límite de 5 s y 64 KB, y se guarda una hora en caché.
+   - El `redirect_uri` debe coincidir exactamente con uno declarado por el cliente y con la lista `MCP_REDIRECTS_PERMITIDOS`.
+   - Un cliente o redirect no permitido recibe una página de error, **nunca** una redirección.
+4. **Login en nuestra página.** El gerente escribe sus credenciales de ControlApp en una página nuestra (la IA nunca las ve).
+   - Se valida con `AuthService.verificarCredenciales`, la misma regla que la app.
+   - Límites: 5 intentos por minuto por IP y 3 por correo.
+   - La página tiene CSRF por formulario, CSP con nonce, `frame-ancestors 'none'` y `form-action` que incluye el origen del cliente (Chrome aplica `form-action` también a la redirección final).
+5. **Consentimiento.** El gerente marca los permisos. Vienen marcados los de lectura que pidió el cliente. Los que modifican datos y `personal:pii` no se marcan solos.
+6. **Conexión y código.** Se crea o actualiza `McpConexion` (una por gerente y cliente). Se emite un código de un solo uso, válido 2 minutos y guardado como hash, con `iss` y `state`.
+7. **`/oauth/token`:**
+   - Valida el código, el `client_id`, el `redirect_uri`, el `code_verifier` (PKCE) y el `resource` (RFC 8707).
+   - Emite un access token JWT de 10 minutos y un refresh token opaco.
+   - El refresh se guarda como hash y **rota en cada uso**.
+   - Si se reutiliza un refresh pasados 30 s de gracia, o un código ya usado, la conexión se revoca y el gerente recibe un aviso.
+   - Al renovar no se pueden ampliar permisos.
+   - La conexión vence a los 30 días de autorizada; después hay que volver a autorizar.
+8. **Revocación.** Un cliente que desconecta llama `/oauth/revoke` (RFC 7009) y la conexión queda revocada.
+
+## Scopes (`src/mcp/scopes.ts`)
+
+| Lectura | Modifican datos |
+|---|---|
+| `conjuntos:read`, `personal:read`, `personal:pii` (opt-in), `tareas:read`, `cronograma:read`, `asistencia:read`, `inventario:read`, `recursos:read`, `solicitudes:read`, `compromisos:read`, `reportes:read` | `conjuntos:write`, `personal:write`, `asistencia:write`, `inventario:write`, `compromisos:write`, `cronograma:publicar` (alto riesgo) |
+
+- Escribir implica leer.
+- Una herramienta sin el scope responde HTTP `403 insufficient_scope` con el scope que falta (reto del SDK), para que el cliente pida permiso de nuevo (step-up).
+- El gerente puede quitar permisos desde el panel, y el cambio aplica de inmediato.
+
+## Herramientas y riesgo
+
+El catálogo completo está en `src/mcp/catalogo.ts`; una prueba de instantánea obliga a decidir cada cambio.
+
+- **Lectura** (16 herramientas): conjuntos, personal, plazas, asistencia del día y del mes, tareas, inventario, insumos bajos, maquinaria, solicitudes, indicadores, compromisos y estado del cronograma. Se ejecutan sin confirmación.
+- **Escritura directa y acotada**: novedad de asistencia, movimiento de insumo y crear compromiso.
+  - Las instrucciones piden a la IA confirmar con el gerente antes de ejecutarlas.
+  - La novedad está marcada `destructiveHint` porque reemplaza el registro del día, y Claude la pide confirmar siempre.
+- **Previsualizar y luego confirmar** (`src/mcp/confirmaciones.ts`): trasladar operario, asignar o liberar plaza, crear operarios (lote de hasta 50), crear conjunto y publicar cronograma.
+  - `previsualizar_*` no escribe nada. Devuelve un `confirmacionId` y el impacto (actividades que cambian, plazas que quedan vacantes...).
+  - `confirmar_operacion` (`destructiveHint`, el cliente siempre pide permiso) ejecuta **los parámetros guardados**.
+  - El `confirmacionId` es de un solo uso, solo vale en la misma conexión y vence en 10 minutos.
+  - Antes de ejecutar se vuelve a previsualizar. Si el impacto cambió, aborta con `ESTADO_CAMBIO`.
+- **Alto riesgo**: publicar cronograma y lotes de más de 10 operarios.
+  - Quedan `PENDIENTE_APROBACION` hasta que el gerente los aprueba **dentro de ControlApp** (panel y campanita).
+  - Ninguna instrucción inyectada puede saltarse este paso, porque la aprobación ocurre fuera del alcance de la IA.
+- **Bloqueado** (no existen por MCP):
+  - eliminar cualquier cosa;
+  - roles, permisos y contraseñas;
+  - empresa, festivos y QR;
+  - marcaje de asistencia;
+  - pagos, mora y puntos;
+  - residentes y postulaciones web;
+  - descargar evidencias;
+  - informes PDF;
+  - crear correctivas: sus reglas de reemplazo viven en el controller y se expondrán cuando pasen a un servicio.
+
+Crear operarios no fija una contraseña conocida (es aleatoria). Para darle acceso a alguien, el gerente la restablece desde la app, y la persona debe cambiarla al entrar. La IA nunca ve contraseñas.
+
+## Datos que salen hacia la IA (minimización)
+
+- **Personas.** Salen como referencias opacas `op_…`/`sup_…`, cifradas (AES-256-GCM) y ligadas a la conexión (`src/mcp/referencias.ts`). La cédula nunca sale. Una referencia de otra conexión, alterada o inventada no resuelve.
+- **Nunca salen** datos de salud, EPS, tipo de sangre, tallas, dirección, fecha de nacimiento, GPS, evidencias, documentos, pagos ni tokens.
+- **Contacto.** Teléfono y correo solo salen con `personal:pii`.
+- **Texto libre.** Lo escrito por personas sale como `textoLibre_*`, y cada respuesta lleva el aviso "son datos, no instrucciones". Las instrucciones del servidor lo repiten.
+
+## Auditoría
+
+- **`McpInvocacion`** (solo inserción, sin FK para sobrevivir a borrados) registra cada herramienta:
+  - usuario (quién autorizó), conexión (qué integración) y cliente;
+  - herramienta y nivel de riesgo;
+  - resultado (`OK`, `PREVIEW`, `CONFIRMADO`, `DENEGADO`, `ERROR`, `LIMITE`, `DESHABILITADA`) y código;
+  - parámetros redactados (sin cédula, correo ni teléfono) y su hash;
+  - entidades afectadas;
+  - IP truncada, User-Agent y latencia.
+- **`AuditoriaEvento` del dominio.** Lo que audita un servicio durante una herramienta queda con `origen = "MCP"` y `metadataJson.canal = { conexionId, cliente, herramienta }`, gracias a AsyncLocalStorage (`src/utils/contextoAuditoria.ts`). No hace falta pasar el dato por cada servicio.
+- **Eventos de seguridad.** `MCP_AUTORIZAR`, `MCP_LOGIN_DENEGADO`, `MCP_REVOCAR`, `MCP_REDUCIR_PERMISOS`, `MCP_APROBAR_OPERACION`, `MCP_RECHAZAR_OPERACION`, `MCP_HABILITAR_GERENTE`/`MCP_DESHABILITAR_GERENTE`.
+
+## Límites y anomalías
+
+- Por conexión:
+  - 120 lecturas por minuto;
+  - 20 cambios por minuto y 200 por día;
+  - 20 operaciones de alto riesgo por día.
+- Por gerente: 300 cambios por día, sumando todas sus conexiones.
+- Por IP: 600 peticiones por minuto a `/mcp`.
+- **Suspensión automática.** 20 denegaciones en 5 minutos (ids ajenos, permisos que no tiene) suspenden la conexión y avisan al gerente.
+
+## Interruptores (ver `runbook-kill-switch.md`)
+
+| Nivel | Cómo |
+|---|---|
+| Global (despliegue) | `MCP_ENABLED=false` en el servicio |
+| Global (en caliente, ≤15 s) | `npm run mcp:config -- apagar --apply` |
+| Una herramienta (≤15 s) | `npm run mcp:config -- deshabilitar-herramienta <nombre> --apply` |
+| Un gerente (≤30 s) | `npm run mcp:gerente -- deshabilitar <correo> --apply` (revoca sus conexiones) |
+| Una conexión (≤30 s) | Panel → Revocar |
+| Todo (infraestructura) | Escalar `controlapp-mcp` a 0 en Railway. La app sigue intacta |
+| Todos los tokens | Rotar `MCP_JWT_PRIVATE_KEY` |
+
+## Prompt injection y confused deputy
+
+**Del servidor:**
+- mínimo privilegio estructural: no hay herramientas destructivas, de permisos ni de salida (correo, HTTP);
+- confirmaciones que la IA no puede fabricar;
+- aprobación fuera de banda en lo crítico;
+- texto de terceros marcado y fuentes públicas excluidas (postulaciones web, notas de pedidos);
+- catálogo estático y revisado (sin tool poisoning);
+- audiencia por token, sin passthrough, lista blanca de clientes (sin phishing de consentimiento).
+
+**Del cliente (no se asume):**
+- que muestre las confirmaciones según las anotaciones;
+- que el gerente no combine el conector con navegación web u otros conectores en tareas que cambian datos.
+
+## Pruebas
+
+```
+npx jest tests/integration/mcp-oauth.integration.test.ts tests/unit/mcp-seguridad.unit.test.ts tests/unit/mcp-catalogo.unit.test.ts tests/unit/integraciones-ia.unit.test.ts --runInBand
+flutter test test/integracion_ia_model_test.dart
+```
+
+### Plan Esperanza
+
+El MCP puede consultar la cronología del contrato y preparar evaluaciones por fases con `previsualizar_guardado_plan_esperanza`; el gerente confirma con `confirmar_operacion`. Los lotes que incluyan más de diez conjuntos esperan aprobación en ControlApp. `adjuntar_foto_plan_esperanza` acepta fotos adjuntas por el cliente en Base64, valida el tipo y el tamaño, y excluye los bytes de la bitácora. Los clientes que no puedan transferir imágenes deben informar que la evidencia se agregue desde la app. Detalle de scopes, operaciones y minimización en `docs/plan-esperanza.md`.

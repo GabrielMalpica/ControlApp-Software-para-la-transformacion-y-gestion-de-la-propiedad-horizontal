@@ -1,0 +1,249 @@
+# Configuracion extra de wp-config.php, compartida por el sitio y por los
+# contenedores de wp-cli (wp-config.php la evalua desde la variable de entorno,
+# asi que cada contenedor que corre WordPress la necesita).
+x-wp-config-extra: &wp_config_extra |
+  define('WP_DEBUG_LOG', true);
+  define('WP_DEBUG_DISPLAY', false);
+  // WordPress bloquea por defecto las solicitudes salientes a hosts que
+  // resuelven a IPs privadas (proteccion SSRF) -incluido "backend", el
+  // nombre interno de Docker del backend de ControlApp. Sin esto, el
+  // webhook de WooCommerce hacia el backend falla con "No se ha
+  // facilitado una URL valida". Solo aplica en este entorno local.
+  define('WP_ACCESSIBLE_HOSTS', 'backend,host.docker.internal');
+  // Plugin puente controlapp-archivos-drive: por defecto el backend de tu PC
+  // (npm run dev en :3000), que es el que tiene GOOGLE_CREDENTIALS. Su .env
+  // necesita CONTROLAPP_WEB_SECRET con el mismo valor (por defecto
+  // local-web-secret-de-pruebas). Se cambian con las variables de entorno
+  // CONTROLAPP_WEB_URL / CONTROLAPP_WEB_SECRET al hacer docker compose up.
+  define('CONTROLAPP_WEB_URL', getenv('CONTROLAPP_WEB_URL') ?: 'http://host.docker.internal:4000');
+  define('CONTROLAPP_WEB_SECRET', getenv('CONTROLAPP_WEB_SECRET') ?: 'local-web-secret-de-pruebas');
+  // Plugin de pagos controlapp-factus-pay: por defecto el backend de tu PC
+  // (npm run dev en :3000), que es el que tiene FACTUS_PAY_*. El secreto es el
+  // CONTROLAPP_PAGOS_SECRET de contorlapp_backend/.env, copiado en
+  // docker/wordpress-local/.env (no se sube a git). Sin el, el metodo de pago
+  // no aparece en el checkout.
+  if (getenv('CONTROLAPP_PAGOS_SECRET')) {
+    define('CONTROLAPP_PAGOS_URL', getenv('CONTROLAPP_PAGOS_URL') ?: 'http://host.docker.internal:4000');
+    define('CONTROLAPP_PAGOS_SECRET', getenv('CONTROLAPP_PAGOS_SECRET'));
+  }
+
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: rootpass
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress
+    volumes:
+      - db_data:/var/lib/mysql
+
+  wordpress:
+    image: wordpress:php8.2-apache
+    restart: unless-stopped
+    depends_on:
+      - db
+    ports:
+      - "8080:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_CONFIG_EXTRA: *wp_config_extra
+      CONTROLAPP_WEB_URL: ${CONTROLAPP_WEB_URL:-http://host.docker.internal:4000}
+      CONTROLAPP_WEB_SECRET: ${CONTROLAPP_WEB_SECRET:-local-web-secret-de-pruebas}
+      CONTROLAPP_PAGOS_URL: ${CONTROLAPP_PAGOS_URL:-http://host.docker.internal:4000}
+      CONTROLAPP_PAGOS_SECRET: ${CONTROLAPP_PAGOS_SECRET:-}
+    volumes:
+      - wp_data:/var/www/html
+      # Los plugins propios se montan en vivo: editar el archivo en el repo
+      # se refleja de inmediato en el WordPress local, sin reconstruir nada.
+      - ../../plugins-woocommerce/cl-servicios-reserva:/var/www/html/wp-content/plugins/cl-servicios-reserva
+      - ../../plugins-woocommerce/control-marketplace:/var/www/html/wp-content/plugins/control-marketplace
+      - ../../plugins-woocommerce/clx-order-pdf:/var/www/html/wp-content/plugins/clx-order-pdf
+      - ../../plugins-woocommerce/control_registro_conjuntos:/var/www/html/wp-content/plugins/clx-conjuntos-credito
+      - ../../plugins-woocommerce/control-pagos-manuales:/var/www/html/wp-content/plugins/control-pagos-manuales
+      - ../../plugins-woocommerce/controlapp-factus-pay:/var/www/html/wp-content/plugins/controlapp-factus-pay
+      - ../../plugins-woocommerce/controlapp-archivos-drive:/var/www/html/wp-content/plugins/controlapp-archivos-drive
+      - ./mu-plugins/controlapp-local-webhook.php:/var/www/html/wp-content/mu-plugins/controlapp-local-webhook.php:ro
+
+  # Contenedor auxiliar solo para correr comandos wp-cli (instalar WooCommerce,
+  # activar plugins, crear paginas, etc.) contra el mismo sitio. No sirve
+  # trafico web; se usa con `docker compose exec wpcli wp ...`.
+  wpcli:
+    image: wordpress:cli-php8.2
+    depends_on:
+      - wordpress
+      - db
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_CONFIG_EXTRA: *wp_config_extra
+      CONTROLAPP_WEB_URL: ${CONTROLAPP_WEB_URL:-http://host.docker.internal:4000}
+      CONTROLAPP_WEB_SECRET: ${CONTROLAPP_WEB_SECRET:-local-web-secret-de-pruebas}
+      CONTROLAPP_PAGOS_URL: ${CONTROLAPP_PAGOS_URL:-http://host.docker.internal:4000}
+      CONTROLAPP_PAGOS_SECRET: ${CONTROLAPP_PAGOS_SECRET:-}
+    volumes:
+      - wp_data:/var/www/html
+      - ../../plugins-woocommerce/cl-servicios-reserva:/var/www/html/wp-content/plugins/cl-servicios-reserva
+      - ../../plugins-woocommerce/control-marketplace:/var/www/html/wp-content/plugins/control-marketplace
+      - ../../plugins-woocommerce/clx-order-pdf:/var/www/html/wp-content/plugins/clx-order-pdf
+      - ../../plugins-woocommerce/control_registro_conjuntos:/var/www/html/wp-content/plugins/clx-conjuntos-credito
+      - ../../plugins-woocommerce/control-pagos-manuales:/var/www/html/wp-content/plugins/control-pagos-manuales
+      - ../../plugins-woocommerce/controlapp-factus-pay:/var/www/html/wp-content/plugins/controlapp-factus-pay
+      - ../../plugins-woocommerce/controlapp-archivos-drive:/var/www/html/wp-content/plugins/controlapp-archivos-drive
+      - ./mu-plugins/controlapp-local-webhook.php:/var/www/html/wp-content/mu-plugins/controlapp-local-webhook.php:ro
+    entrypoint: ["tail", "-f", "/dev/null"]
+
+  # WooCommerce entrega los webhooks de forma asincrona (Action Scheduler),
+  # que normalmente se procesa solo cuando algo dispara WP-Cron -en un sitio
+  # real, cualquier visita; aqui, sin trafico real, se quedaba pendiente
+  # indefinidamente y el pago confirmado en wp-admin nunca llegaba a
+  # ControlApp. Este contenedor solo "empuja" la cola cada 15s -no sirve
+  # trafico, no hace falta en produccion (ahi el trafico normal ya lo hace).
+  cron:
+    image: wordpress:cli-php8.2
+    restart: unless-stopped
+    depends_on:
+      - wordpress
+      - db
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_CONFIG_EXTRA: *wp_config_extra
+      CONTROLAPP_WEB_URL: ${CONTROLAPP_WEB_URL:-http://host.docker.internal:4000}
+      CONTROLAPP_WEB_SECRET: ${CONTROLAPP_WEB_SECRET:-local-web-secret-de-pruebas}
+      CONTROLAPP_PAGOS_URL: ${CONTROLAPP_PAGOS_URL:-http://host.docker.internal:4000}
+      CONTROLAPP_PAGOS_SECRET: ${CONTROLAPP_PAGOS_SECRET:-}
+    volumes:
+      - wp_data:/var/www/html
+      - ../../plugins-woocommerce/control-pagos-manuales:/var/www/html/wp-content/plugins/control-pagos-manuales
+      - ../../plugins-woocommerce/controlapp-factus-pay:/var/www/html/wp-content/plugins/controlapp-factus-pay
+      # Cola del puente de Drive: el cron la procesa y avisa a los plugins
+      # dueños de cada documento (conjuntos y marketplace).
+      - ../../plugins-woocommerce/controlapp-archivos-drive:/var/www/html/wp-content/plugins/controlapp-archivos-drive
+      - ../../plugins-woocommerce/control_registro_conjuntos:/var/www/html/wp-content/plugins/clx-conjuntos-credito
+      - ../../plugins-woocommerce/control-marketplace:/var/www/html/wp-content/plugins/control-marketplace
+      - ./mu-plugins/controlapp-local-webhook.php:/var/www/html/wp-content/mu-plugins/controlapp-local-webhook.php:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        while true; do
+          wp cron event run --due-now --path=/var/www/html --quiet || true
+          wp action-scheduler run --path=/var/www/html --quiet || true
+          sleep 15
+        done
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    restart: unless-stopped
+    depends_on:
+      - db
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: wordpress
+      PMA_PASSWORD: wordpress
+
+  # --- ControlApp: mismo entorno, para probar WordPress + backend juntos ---
+
+  # Puente HTTPS hacia el WordPress local. wooFetch.ts (contorlapp_backend)
+  # exige https:// por seguridad para hablar con WooCommerce; este proxy
+  # cumple esa regla en local sin tocar ese archivo. Certificado autofirmado
+  # (CA interna de Caddy) -por eso el backend lleva NODE_TLS_REJECT_UNAUTHORIZED=0,
+  # solo en este servicio, nunca en produccion.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - wordpress
+    ports:
+      - "8443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: controlapp
+      POSTGRES_PASSWORD: controlapp
+      POSTGRES_DB: controlapp
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+
+  # Backend de ControlApp con recarga en vivo (tsx watch), igual que
+  # `npm run dev` en tu maquina, pero ya conectado a este mismo WordPress y a
+  # una base de datos propia (nunca la de produccion). Tu .env real de
+  # contorlapp_backend NO se toca ni se lee aqui -todo se pasa por variables
+  # de entorno de este servicio, aisladas de tu configuracion real.
+  backend:
+    image: node:22
+    restart: unless-stopped
+    working_dir: /app
+    depends_on:
+      - postgres
+      - redis
+      - caddy
+    ports:
+      # Host 3001 (no 3000): tu backend real (`npm run dev`, controlapp-postgres
+      # en :55432) usa 3000. Si este servicio tambien publicara 3000, tu app
+      # podria terminar hablando sin darte cuenta con esta base de datos
+      # aislada de pruebas en vez de con la real -eso causaba que "cambiaran
+      # las credenciales" al entrar a la app con este stack levantado.
+      - "3001:3000"
+    environment:
+      DATABASE_URL: postgresql://controlapp:controlapp@postgres:5432/controlapp?connection_limit=10&pool_timeout=20
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: clave-local-de-desarrollo-no-usar-en-produccion
+      JWT_EXPIRES_IN: 8h
+      WOOCOMMERCE_BASE_URL: https://caddy
+      # Se generan con `wp eval` contra el WordPress local (ver README) y van
+      # en docker/wordpress-local/.env (no se sube a git) como
+      # WOOCOMMERCE_API_KEY y WOOCOMMERCE_SECRET_KEY -son credenciales de
+      # ESTE WordPress local, no las de produccion.
+      WOOCOMMERCE_API_KEY: ${WOOCOMMERCE_API_KEY:-}
+      WOOCOMMERCE_SECRET_KEY: ${WOOCOMMERCE_SECRET_KEY:-}
+      # Secreto del webhook "Order updated" que se registra a mano en este
+      # WordPress local (WooCommerce -> Ajustes -> Avanzado -> Webhooks).
+      # Solo para este entorno de pruebas -en produccion se genera uno propio.
+      WOOCOMMERCE_WEBHOOK_SECRET: local-webhook-secret-de-pruebas
+      # Destino del negocio para la lectura automatica de comprobantes (OCR):
+      # celular Nequi y/o llave Bre-B, separados por coma. Opcional: sin esto
+      # el OCR igual lee valor/fecha/referencia, solo no valida el destinatario.
+      # COMPROBANTE_DESTINO_NEQUI: "3001234567"
+      # COMPROBANTE_DESTINO_BREB: "@controlsas"
+      WOO_RESIDENTE_SLUGS: residente
+      WOO_CONJUNTO_SLUGS: conjunto,insumos
+      WOO_SERVICIO_SLUGS: servicios
+      WOO_INCLUDE_NON_PUBLISHED: "true"
+      WOO_WHATSAPP_PHONE: "573001112233"
+      NODE_TLS_REJECT_UNAUTHORIZED: "0"
+    volumes:
+      - ../../contorlapp_backend:/app
+      # node_modules propio del contenedor (Linux) para no chocar con uno
+      # instalado en Windows en el host.
+      - backend_node_modules:/app/node_modules
+    command: sh -c "npm install && npx prisma migrate deploy && npm run dev"
+
+volumes:
+  db_data:
+  wp_data:
+  postgres_data:
+  backend_node_modules:

@@ -1,0 +1,1507 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap">
+<style>
+/* Control S.A.S. — landing de inicio (v7, SEO local + carrusel de servicios).
+   Todo vive dentro de .cs-landing. Colores de marca en "1. TOKENS". */
+
+/* 1. TOKENS ------------------------------------------------------------ */
+.cs-landing{
+  --cs-verde:#00975A;
+  --cs-verde-oscuro:#04231A;
+  --cs-verde-tinte:#E3F5EA;
+  --cs-ambar:#FDCD2B;
+  --cs-blanco:#FFFFFF;
+  --cs-texto-oscuro:#0B2A1E;
+  --cs-texto-oscuro-suave:#3F5850;
+  --cs-linea-clara:#D8E8E0;
+  --cs-linea-oscura:#2FA876;
+  --cs-linea-noche:#1C4A3A;
+  --cs-texto-claro-suave:#CFE3D9;
+  --cs-display:'Baloo 2', system-ui, sans-serif;
+  --cs-body:'Plus Jakarta Sans', system-ui, sans-serif;
+  --cs-ancho-contenido:1280px;
+  --cs-gutter:clamp(20px, 4vw, 48px);
+  --cs-radio-xl:32px;
+  --cs-radio-lg:24px;
+  --cs-radio-md:16px;
+  font-family:var(--cs-body);
+  color:var(--cs-texto-oscuro);
+  background:var(--cs-blanco);
+  -webkit-font-smoothing:antialiased;
+}
+.cs-landing, .cs-landing *, .cs-landing *::before, .cs-landing *::after{ box-sizing:border-box; }
+.cs-landing h1, .cs-landing h2, .cs-landing h3, .cs-landing p, .cs-landing ul, .cs-landing dl, .cs-landing dt, .cs-landing dd, .cs-landing figure{ margin:0; }
+.cs-landing ul{ padding:0; list-style:none; }
+.cs-landing img{ max-width:100%; display:block; }
+.cs-landing a{ color:inherit; text-decoration:none; }
+.cs-landing button{
+  font-family:inherit; cursor:pointer; margin:0; padding:0; line-height:1;
+  text-transform:none; letter-spacing:normal; box-shadow:none; min-height:0;
+}
+.cs-landing .cs-oculto{
+  position:absolute !important; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+}
+@media (prefers-reduced-motion: reduce){
+  .cs-landing *{ animation-duration:0.001ms !important; transition-duration:0.001ms !important; scroll-behavior:auto !important; }
+}
+
+/* ANCHO COMPLETO -------------------------------------------------------
+   El widget vive en un contenedor de Elementor "en caja" (máx. 1290 px) y
+   el tema agrega espacio arriba y abajo. Estas reglas, que solo aplican en
+   la página que contiene .cs-landing, llevan las franjas de borde a borde
+   sin tocar los ajustes de Elementor: basta con pegar este HTML. El
+   contenido sigue centrado por .cs-contenedor (--cs-ancho-contenido). */
+.e-con:has(.cs-landing){
+  --padding-top:0px !important; --padding-right:0px !important;
+  --padding-bottom:0px !important; --padding-left:0px !important;
+  --gap:0px !important; --row-gap:0px !important; --column-gap:0px !important;
+  padding:0 !important;
+}
+.e-con:has(.cs-landing) > .e-con-inner{ max-width:none !important; width:100% !important; padding:0 !important; gap:0 !important; }
+.elementor-widget:has(> .elementor-widget-container > .cs-landing){ width:100% !important; max-width:100% !important; margin:0 !important; }
+.ct-container-full:has(.cs-landing){ padding-top:0 !important; padding-bottom:0 !important; }
+/* En producción Blocksy además limita el <article> a 1290 px (estructura de
+   página "normal"); en el WordPress local no, por eso solo se notaba allá. */
+article:has(.cs-landing){
+  max-width:none !important; width:100% !important;
+  margin-left:0 !important; margin-right:0 !important;
+  padding-left:0 !important; padding-right:0 !important;
+}
+.entry-content:has(.cs-landing), .elementor:has(> .e-con .cs-landing){ max-width:none !important; width:100% !important; }
+article:has(.cs-landing) > :has(> .entry-header){ display:none !important; }
+.cs-landing{ width:100%; }
+
+/* 2. TEMAS DE SECCIÓN (verde / blanco) --------------------------------- */
+.cs-tema-verde{
+  background:var(--cs-verde);
+  --cs-superficie:var(--cs-blanco);
+  --cs-superficie-borde:var(--cs-linea-oscura);
+  --cs-texto-titulo:var(--cs-blanco);
+  --cs-texto-cuerpo:var(--cs-blanco);
+  --cs-texto-en-superficie:var(--cs-texto-oscuro);
+  --cs-texto-en-superficie-suave:var(--cs-texto-oscuro-suave);
+}
+.cs-tema-blanco{
+  background:var(--cs-blanco);
+  --cs-superficie:var(--cs-verde-tinte);
+  --cs-superficie-borde:var(--cs-linea-clara);
+  --cs-texto-titulo:var(--cs-texto-oscuro);
+  --cs-texto-cuerpo:var(--cs-texto-oscuro-suave);
+  --cs-texto-en-superficie:var(--cs-texto-oscuro);
+  --cs-texto-en-superficie-suave:var(--cs-texto-oscuro-suave);
+}
+
+/* UTILIDADES ----------------------------------------------------------- */
+.cs-landing .cs-seccion{ padding:96px var(--cs-gutter); position:relative; width:100%; }
+.cs-landing .cs-contenedor{ max-width:var(--cs-ancho-contenido); margin:0 auto; }
+.cs-landing .cs-eyebrow{
+  display:inline-flex; align-items:center; gap:8px;
+  font-weight:700; font-size:13px; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--cs-verde); background:var(--cs-blanco);
+  padding:8px 16px 8px 12px; border-radius:999px;
+}
+.cs-landing .cs-titulo-seccion{
+  font-family:var(--cs-display); font-weight:700;
+  font-size:clamp(30px, 3.6vw, 46px); line-height:1.08; letter-spacing:-.01em;
+  color:var(--cs-texto-titulo); margin-top:14px;
+}
+.cs-landing .cs-intro-seccion{ max-width:680px; }
+.cs-landing .cs-intro-seccion p{ font-size:17px; line-height:1.6; color:var(--cs-texto-cuerpo); margin-top:16px; }
+.cs-landing .cs-encabezado-seccion{
+  display:flex; justify-content:space-between; align-items:flex-end;
+  gap:32px; flex-wrap:wrap; margin-bottom:52px;
+}
+
+/* Botones ---------------------------------------------------------------- */
+.cs-landing .cs-btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:10px;
+  font-family:var(--cs-body); font-weight:700; font-size:16px; line-height:1.2;
+  padding:15px 28px; border-radius:999px; border:2px solid transparent;
+  transition:transform .18s ease, background .18s ease, color .18s ease, border-color .18s ease;
+  white-space:nowrap;
+}
+.cs-landing .cs-btn:active{ transform:translateY(1px) scale(.99); }
+.cs-landing .cs-btn--primario{ background:var(--cs-ambar); color:var(--cs-verde-oscuro); }
+.cs-landing .cs-btn--primario:hover{ background:var(--cs-texto-oscuro); color:var(--cs-ambar); transform:translateY(-2px); }
+.cs-landing .cs-btn--secundario{ background:transparent; border-color:currentColor; color:var(--cs-texto-titulo); }
+.cs-landing .cs-btn--secundario:hover{ background:var(--cs-ambar); border-color:var(--cs-ambar); color:var(--cs-verde-oscuro); transform:translateY(-2px); }
+.cs-landing .cs-btn--whatsapp{ background:transparent; padding:15px 8px; font-weight:700; color:var(--cs-texto-titulo); }
+.cs-landing .cs-btn--whatsapp svg{ width:22px; height:22px; transition:transform .18s ease; }
+.cs-landing .cs-btn--whatsapp:hover svg{ transform:scale(1.12) rotate(-6deg); }
+
+/* SECCIÓN: HERO ---------------------------------------------------------- */
+.cs-landing .cs-hero{ padding:64px var(--cs-gutter) 48px; background:var(--cs-verde); overflow:hidden; }
+.cs-landing .cs-hero__grid{
+  max-width:var(--cs-ancho-contenido); margin:0 auto; display:grid;
+  grid-template-columns:minmax(0,1.02fr) minmax(0,0.98fr); align-items:center; gap:24px;
+}
+.cs-landing .cs-hero__contenido{ position:relative; z-index:2; padding-right:8px; }
+.cs-landing .cs-hero__titulo{
+  font-family:var(--cs-display); font-weight:800;
+  font-size:clamp(36px, 4.6vw, 58px); line-height:1.16; letter-spacing:-.015em;
+  color:var(--cs-blanco); margin-top:20px;
+}
+.cs-landing .cs-hero__titulo em{ font-style:normal; color:var(--cs-blanco); position:relative; white-space:nowrap; z-index:1; }
+.cs-landing .cs-hero__titulo em::after{
+  content:""; position:absolute; left:-4px; right:-4px; bottom:0.08em; height:0.16em;
+  background:var(--cs-ambar); border-radius:3px; z-index:-1;
+}
+.cs-landing .cs-hero__subtitulo{ margin-top:22px; font-size:18px; line-height:1.65; color:var(--cs-blanco); max-width:560px; }
+.cs-landing .cs-hero__ctas{ display:flex; align-items:center; flex-wrap:wrap; gap:14px; margin-top:34px; }
+.cs-landing .cs-hero__confianza{
+  display:flex; align-items:center; gap:14px; margin-top:38px; padding-top:28px;
+  border-top:1px solid var(--cs-linea-oscura); max-width:560px;
+}
+.cs-landing .cs-hero__confianza-icono{
+  flex:none; width:44px; height:44px; border-radius:50%;
+  background:var(--cs-verde-oscuro); color:var(--cs-blanco);
+  display:flex; align-items:center; justify-content:center;
+}
+.cs-landing .cs-hero__confianza-icono svg{ width:20px; height:20px; }
+.cs-landing .cs-hero__confianza p{ font-size:14.5px; line-height:1.5; color:var(--cs-blanco); }
+.cs-landing .cs-hero__confianza strong{ color:var(--cs-blanco); }
+.cs-landing .cs-hero__visual{ position:relative; min-height:560px; display:flex; align-items:flex-end; justify-content:center; z-index:1; }
+.cs-landing .cs-hero__blob{
+  position:absolute; inset:0; background:var(--cs-blanco);
+  border-radius:48% 52% 54% 46% / 46% 42% 58% 54%;
+  animation:cs-blob-morph 14s ease-in-out infinite alternate;
+}
+@keyframes cs-blob-morph{
+  0%{ border-radius:48% 52% 54% 46% / 46% 42% 58% 54%; }
+  100%{ border-radius:54% 46% 46% 54% / 54% 58% 42% 46%; }
+}
+.cs-landing .cs-hero__anillo{ position:absolute; border:2px dashed var(--cs-linea-oscura); border-radius:50%; }
+.cs-landing .cs-hero__anillo--1{ inset:6%; }
+.cs-landing .cs-hero__anillo--2{ inset:16%; }
+.cs-landing .cs-hero__mascota{ position:relative; z-index:2; width:min(78%, 400px); height:auto; animation:cs-flotar 5s ease-in-out infinite; }
+@keyframes cs-flotar{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-14px); } }
+.cs-landing .cs-hero__chip{
+  position:absolute; z-index:3; display:flex; align-items:center; gap:8px;
+  background:var(--cs-blanco); border-radius:999px; padding:10px 16px 10px 10px;
+  font-weight:700; font-size:13.5px; color:var(--cs-verde-oscuro);
+  animation:cs-chip-flotar 6s ease-in-out infinite;
+}
+@keyframes cs-chip-flotar{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-8px); } }
+.cs-landing .cs-hero__chip span.cs-icono-chip{
+  width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  flex:none; background:var(--cs-verde-tinte); color:var(--cs-verde);
+}
+.cs-landing .cs-hero__chip svg{ width:16px; height:16px; }
+.cs-landing .cs-hero__chip--1{ top:6%; left:-4%; animation-delay:.2s; }
+.cs-landing .cs-hero__chip--2{ top:38%; right:-8%; animation-delay:1.4s; }
+.cs-landing .cs-hero__chip--2 .cs-icono-chip{ background:var(--cs-ambar); color:var(--cs-verde-oscuro); }
+.cs-landing .cs-hero__chip--3{ bottom:10%; left:-6%; animation-delay:2.6s; }
+@media (max-width:1024px){
+  .cs-landing .cs-hero__grid{ grid-template-columns:1fr; }
+  .cs-landing .cs-hero__visual{ order:-1; min-height:420px; margin-bottom:8px; }
+  .cs-landing .cs-hero__contenido{ text-align:center; padding-right:0; }
+  .cs-landing .cs-hero__subtitulo{ margin-inline:auto; }
+  .cs-landing .cs-hero__ctas{ justify-content:center; }
+  .cs-landing .cs-hero__confianza{ margin-inline:auto; text-align:left; }
+}
+@media (max-width:560px){
+  .cs-landing .cs-hero{ padding-top:32px; }
+  .cs-landing .cs-hero__visual{ min-height:360px; }
+  .cs-landing .cs-hero__mascota{ width:72%; }
+  .cs-landing .cs-hero__chip{ font-size:11.5px; padding:7px 12px 7px 7px; }
+  .cs-landing .cs-hero__chip span.cs-icono-chip{ width:24px; height:24px; }
+  .cs-landing .cs-hero__chip svg{ width:13px; height:13px; }
+  .cs-landing .cs-hero__chip--1{ left:0; top:2%; }
+  .cs-landing .cs-hero__chip--2{ right:0; }
+  .cs-landing .cs-hero__chip--3{ left:0; bottom:2%; }
+  .cs-landing .cs-hero__ctas{ flex-direction:column; align-items:stretch; }
+  .cs-landing .cs-hero__ctas .cs-btn{ width:100%; }
+}
+
+/* SECCIÓN: CATEGORÍAS (Control Limpieza / Control Instalo) --------------- */
+.cs-landing .cs-categorias__intro{ margin-bottom:52px; }
+.cs-landing .cs-categorias__grupo{ margin-top:60px; }
+.cs-landing .cs-categorias__grupo:first-of-type{ margin-top:0; }
+.cs-landing .cs-categorias__grupo-header{ display:flex; align-items:center; gap:18px; margin-bottom:28px; }
+.cs-landing .cs-categorias__grupo-avatar{
+  flex:none; width:68px; height:68px; border-radius:50%;
+  background:var(--cs-verde-tinte); color:var(--cs-verde);
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden; border:2px solid var(--cs-linea-clara);
+}
+.cs-landing .cs-categorias__grupo-avatar img{ width:100%; height:100%; object-fit:cover; }
+.cs-landing .cs-categorias__grupo-avatar svg{ width:30px; height:30px; }
+.cs-landing .cs-categorias__grupo-avatar--instalo{ background:var(--cs-ambar); color:var(--cs-verde-oscuro); }
+.cs-landing .cs-categorias__grupo-titulo{ font-family:var(--cs-display); font-weight:700; font-size:23px; color:var(--cs-texto-oscuro); }
+.cs-landing .cs-categorias__grupo-desc{ font-size:14px; line-height:1.5; color:var(--cs-texto-oscuro-suave); margin-top:4px; }
+.cs-landing .cs-categorias__grid{ display:grid; grid-template-columns:repeat(4, 1fr); gap:18px; }
+.cs-landing .cs-tarjeta-categoria{
+  position:relative; background:var(--cs-superficie); border:1px solid var(--cs-superficie-borde);
+  border-radius:var(--cs-radio-lg); padding:26px 22px 24px;
+  display:flex; flex-direction:column; gap:14px;
+  transition:transform .2s ease, background .2s ease, border-color .2s ease;
+}
+.cs-landing .cs-tarjeta-categoria:hover{ transform:translateY(-6px); background:var(--cs-verde); border-color:var(--cs-verde); }
+.cs-landing .cs-tarjeta-categoria:hover h3,
+.cs-landing .cs-tarjeta-categoria:hover p,
+.cs-landing .cs-tarjeta-categoria:hover .cs-tarjeta-categoria__cta{ color:var(--cs-blanco); }
+.cs-landing .cs-tarjeta-categoria__icono{
+  width:52px; height:52px; border-radius:16px; display:flex; align-items:center; justify-content:center;
+  background:var(--cs-blanco); color:var(--cs-verde);
+  transition:background .2s ease, color .2s ease, transform .2s ease;
+}
+.cs-landing .cs-tarjeta-categoria__icono svg{ width:26px; height:26px; }
+.cs-landing .cs-tarjeta-categoria:hover .cs-tarjeta-categoria__icono{ background:var(--cs-ambar); color:var(--cs-verde-oscuro); transform:rotate(-6deg) scale(1.05); }
+.cs-landing .cs-tarjeta-categoria h3{ font-family:var(--cs-display); font-weight:700; font-size:19px; color:var(--cs-texto-en-superficie); }
+.cs-landing .cs-tarjeta-categoria p{ font-size:14px; line-height:1.5; color:var(--cs-texto-en-superficie-suave); flex:1; }
+.cs-landing .cs-tarjeta-categoria__cta{ display:inline-flex; align-items:center; gap:6px; font-size:13.5px; font-weight:700; color:var(--cs-verde); margin-top:4px; }
+.cs-landing .cs-tarjeta-categoria__cta svg{ width:14px; height:14px; transition:transform .2s ease; }
+.cs-landing .cs-tarjeta-categoria:hover .cs-tarjeta-categoria__cta svg{ transform:translateX(4px); }
+.cs-landing .cs-tarjeta-categoria--destacada{ background:var(--cs-ambar); border-color:var(--cs-ambar); }
+.cs-landing .cs-tarjeta-categoria--destacada h3,
+.cs-landing .cs-tarjeta-categoria--destacada p,
+.cs-landing .cs-tarjeta-categoria--destacada .cs-tarjeta-categoria__cta{ color:var(--cs-verde-oscuro); }
+.cs-landing .cs-tarjeta-categoria--destacada .cs-tarjeta-categoria__icono{ background:var(--cs-verde-oscuro); color:var(--cs-ambar); }
+.cs-landing .cs-tarjeta-categoria--destacada:hover{ background:var(--cs-verde-oscuro); border-color:var(--cs-verde-oscuro); }
+.cs-landing .cs-tarjeta-categoria--destacada:hover h3,
+.cs-landing .cs-tarjeta-categoria--destacada:hover p,
+.cs-landing .cs-tarjeta-categoria--destacada:hover .cs-tarjeta-categoria__cta{ color:var(--cs-ambar); }
+@media (max-width:960px){ .cs-landing .cs-categorias__grid{ grid-template-columns:repeat(2,1fr); } }
+@media (max-width:520px){ .cs-landing .cs-categorias__grid{ grid-template-columns:1fr; } }
+@media (max-width:560px){ .cs-landing .cs-categorias__grupo-header{ gap:14px; } .cs-landing .cs-categorias__grupo-avatar{ width:56px; height:56px; } }
+
+/* SECCIÓN: POR QUÉ ------------------------------------------------------- */
+.cs-landing .cs-porque__grid{ display:grid; grid-template-columns:0.85fr 1.15fr; gap:28px; align-items:stretch; }
+/* Fondo menta con el mismo circulo blanco y anillo punteado del hero: el
+   uniforme oscuro de Controlito Todero resalta y no rompe la paleta. */
+.cs-landing .cs-porque__foto{
+  position:relative; border-radius:var(--cs-radio-xl); overflow:hidden; min-height:420px; isolation:isolate;
+  background:var(--cs-verde-tinte); display:flex; align-items:flex-end; justify-content:center;
+}
+.cs-landing .cs-porque__foto::before,
+.cs-landing .cs-porque__foto::after{
+  content:""; position:absolute; left:50%; top:50%; aspect-ratio:1; border-radius:50%;
+  transform:translate(-50%,-50%); z-index:-1; pointer-events:none;
+}
+.cs-landing .cs-porque__foto::before{ width:min(88%, 520px); background:var(--cs-blanco); }
+.cs-landing .cs-porque__foto::after{ width:min(72%, 420px); border:2px dashed var(--cs-linea-oscura); }
+.cs-landing .cs-porque__foto img{ position:relative; max-height:100%; width:auto; align-self:flex-end; }
+.cs-landing .cs-porque__foto-etiqueta{
+  position:absolute; top:22px; left:22px; z-index:2;
+  font-size:13px; font-weight:700; letter-spacing:.04em; color:var(--cs-blanco);
+  background:var(--cs-verde); padding:8px 14px; border-radius:999px;
+}
+.cs-landing .cs-porque__lista{ display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+.cs-landing .cs-porque__item{
+  background:var(--cs-superficie); border-radius:var(--cs-radio-lg); padding:24px 22px;
+  border:1px solid var(--cs-superficie-borde); transition:transform .2s ease;
+}
+.cs-landing .cs-porque__item:hover{ transform:translateY(-4px); }
+.cs-landing .cs-porque__item h3{ font-family:var(--cs-display); font-size:17px; font-weight:700; color:var(--cs-texto-en-superficie); }
+.cs-landing .cs-porque__item p{ font-size:14px; line-height:1.55; color:var(--cs-texto-en-superficie-suave); margin-top:8px; }
+.cs-landing .cs-porque__item-icono{
+  width:44px; height:44px; border-radius:12px; background:var(--cs-verde-tinte); color:var(--cs-verde);
+  display:flex; align-items:center; justify-content:center; margin-bottom:14px; flex:none;
+}
+.cs-landing .cs-porque__item-icono svg{ width:22px; height:22px; }
+.cs-landing .cs-porque__item--ancho{ grid-column:1 / -1; display:flex; gap:18px; align-items:center; background:var(--cs-ambar); border-color:var(--cs-ambar); }
+.cs-landing .cs-porque__item--ancho h3,
+.cs-landing .cs-porque__item--ancho p{ color:var(--cs-verde-oscuro); }
+.cs-landing .cs-porque__item--ancho .cs-porque__item-icono{ background:var(--cs-verde-oscuro); color:var(--cs-ambar); margin-bottom:0; }
+@media (max-width:960px){ .cs-landing .cs-porque__grid{ grid-template-columns:1fr; } .cs-landing .cs-porque__foto{ min-height:320px; } }
+@media (max-width:560px){
+  .cs-landing .cs-porque__lista{ grid-template-columns:1fr; }
+  .cs-landing .cs-porque__item--ancho{ flex-direction:column; align-items:flex-start; }
+}
+
+/* SECCIÓN: PROCESO ------------------------------------------------------- */
+.cs-landing .cs-proceso__pasos{ margin-top:56px; display:grid; grid-template-columns:repeat(5,1fr); gap:16px; position:relative; }
+.cs-landing .cs-proceso__pasos::before{ content:""; position:absolute; top:26px; left:6%; right:6%; height:0; border-top:2px dashed var(--cs-linea-clara); }
+.cs-landing .cs-proceso__paso{ position:relative; z-index:1; }
+.cs-landing .cs-proceso__numero{
+  width:52px; height:52px; border-radius:50%; background:var(--cs-verde); color:var(--cs-blanco);
+  font-family:var(--cs-display); font-weight:700; font-size:18px;
+  display:flex; align-items:center; justify-content:center; margin-bottom:18px;
+}
+.cs-landing .cs-proceso__paso h3{ font-family:var(--cs-display); font-weight:600; font-size:16.5px; color:var(--cs-texto-oscuro); }
+.cs-landing .cs-proceso__paso p{ font-size:13.5px; line-height:1.55; color:var(--cs-texto-oscuro-suave); margin-top:8px; }
+@media (max-width:960px){ .cs-landing .cs-proceso__pasos{ grid-template-columns:repeat(2,1fr); row-gap:36px; } .cs-landing .cs-proceso__pasos::before{ display:none; } }
+@media (max-width:520px){ .cs-landing .cs-proceso__pasos{ grid-template-columns:1fr; } }
+
+/* SECCIÓN: EMPIEZA AQUÍ (comprar insumos / agendar / ser aliado) ---------- */
+.cs-landing .cs-caminos__grid{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:20px; }
+.cs-landing .cs-camino{
+  position:relative; display:flex; flex-direction:column;
+  border-radius:var(--cs-radio-xl); padding:32px 28px 28px;
+  transition:transform .2s ease;
+  --cs-check:var(--cs-verde);
+}
+.cs-landing .cs-camino:hover{ transform:translateY(-6px); }
+.cs-landing .cs-camino__cabecera{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.cs-landing .cs-camino__icono{ flex:none; width:56px; height:56px; border-radius:18px; display:flex; align-items:center; justify-content:center; }
+.cs-landing .cs-camino__icono svg{ width:28px; height:28px; }
+.cs-landing .cs-camino__etiqueta{ font-size:12px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:7px 13px; border-radius:999px; text-align:right; }
+.cs-landing .cs-camino h3{ font-family:var(--cs-display); font-weight:700; font-size:clamp(24px,2.2vw,29px); line-height:1.15; margin-top:24px; color:inherit; }
+.cs-landing .cs-camino p{ font-size:15px; line-height:1.6; margin-top:10px; color:inherit; }
+.cs-landing .cs-camino__lista{ display:grid; gap:10px; margin-top:20px; flex:1; align-content:start; }
+.cs-landing .cs-camino__lista li{ display:flex; align-items:center; gap:10px; font-size:14.5px; font-weight:600; line-height:1.35; }
+.cs-landing .cs-camino__lista li::before{
+  content:""; flex:none; width:22px; height:22px; border-radius:50%;
+  background:var(--cs-check) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+.cs-landing .cs-camino__lista a{ text-decoration:underline; text-underline-offset:3px; }
+.cs-landing .cs-camino__boton{ margin-top:26px; width:100%; }
+.cs-landing .cs-camino .cs-camino__nota{ font-size:13px; line-height:1.5; margin-top:12px; }
+.cs-landing .cs-camino__extra{ align-self:center; margin-top:14px; font-size:13.5px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.cs-landing .cs-camino--blanco{ background:var(--cs-blanco); color:var(--cs-texto-oscuro); }
+.cs-landing .cs-camino--blanco p{ color:var(--cs-texto-oscuro-suave); }
+.cs-landing .cs-camino--blanco .cs-camino__icono{ background:var(--cs-verde-tinte); color:var(--cs-verde); }
+.cs-landing .cs-camino--blanco .cs-camino__etiqueta{ background:var(--cs-verde-tinte); color:var(--cs-verde); }
+.cs-landing .cs-camino--ambar{ background:var(--cs-ambar); color:var(--cs-verde-oscuro); --cs-check:var(--cs-verde-oscuro); }
+.cs-landing .cs-camino--ambar .cs-camino__icono{ background:var(--cs-verde-oscuro); color:var(--cs-ambar); }
+.cs-landing .cs-camino--ambar .cs-camino__etiqueta{ background:var(--cs-verde-oscuro); color:var(--cs-ambar); }
+.cs-landing .cs-camino--oscuro{ background:var(--cs-verde-oscuro); color:var(--cs-blanco); }
+.cs-landing .cs-camino--oscuro .cs-camino__icono{ background:var(--cs-ambar); color:var(--cs-verde-oscuro); }
+.cs-landing .cs-camino--oscuro .cs-camino__etiqueta{ background:var(--cs-verde); color:var(--cs-blanco); }
+.cs-landing .cs-camino--oscuro .cs-camino__nota{ color:var(--cs-texto-claro-suave); }
+.cs-landing .cs-btn--oscuro{ background:var(--cs-verde-oscuro); color:var(--cs-ambar); }
+.cs-landing .cs-btn--oscuro:hover{ background:var(--cs-blanco); color:var(--cs-verde-oscuro); transform:translateY(-2px); }
+@media (max-width:960px){
+  .cs-landing .cs-caminos__grid{ grid-template-columns:1fr; max-width:620px; margin-inline:auto; }
+}
+@media (max-width:560px){
+  .cs-landing .cs-camino{ padding:26px 22px 24px; }
+}
+
+/* SECCIÓN: CARRUSEL DE SERVICIOS ----------------------------------------- */
+.cs-landing .cs-carrusel__nav{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:26px; }
+.cs-landing .cs-carrusel__tab{
+  display:inline-flex; align-items:center; gap:8px;
+  padding:11px 18px; border-radius:999px; border:1px solid var(--cs-linea-clara);
+  background:var(--cs-blanco); color:var(--cs-texto-oscuro);
+  font-size:14px; font-weight:700; line-height:1.2;
+  transition:background .18s ease, color .18s ease, border-color .18s ease;
+}
+.cs-landing .cs-carrusel__tab:hover{ border-color:var(--cs-verde); color:var(--cs-verde); background:var(--cs-blanco); }
+.cs-landing .cs-carrusel__tab[aria-current="true"]{ background:var(--cs-verde); border-color:var(--cs-verde); color:var(--cs-blanco); }
+.cs-landing .cs-carrusel__viewport{
+  position:relative; overflow-x:auto; overflow-y:hidden;
+  scroll-snap-type:x mandatory; scrollbar-width:none; -webkit-overflow-scrolling:touch;
+  overscroll-behavior-x:contain; border-radius:var(--cs-radio-xl); outline:none;
+}
+.cs-landing .cs-carrusel__viewport::-webkit-scrollbar{ display:none; }
+.cs-landing .cs-carrusel__viewport:focus-visible{ box-shadow:0 0 0 3px var(--cs-ambar); }
+.cs-landing .cs-carrusel__pista{ display:flex; gap:20px; }
+.cs-landing .cs-slide{
+  flex:0 0 100%; scroll-snap-align:start; scroll-snap-stop:always;
+  display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+  background:var(--cs-superficie); border:1px solid var(--cs-superficie-borde);
+  border-radius:var(--cs-radio-xl); overflow:hidden; min-height:540px;
+}
+.cs-landing .cs-slide__media{ position:relative; background:var(--cs-verde-oscuro); min-height:320px; }
+.cs-landing .cs-slide__media img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.cs-landing .cs-slide__media figcaption{
+  position:absolute; left:18px; bottom:18px; z-index:1; max-width:calc(100% - 36px);
+  font-size:12.5px; font-weight:700; letter-spacing:.03em; color:var(--cs-blanco);
+  background:var(--cs-verde-oscuro); padding:8px 14px; border-radius:999px;
+}
+.cs-landing .cs-slide__texto{ padding:52px 52px 48px; display:flex; flex-direction:column; justify-content:center; }
+.cs-landing .cs-slide__cabecera{ display:flex; align-items:center; gap:14px; }
+.cs-landing .cs-slide__icono{
+  flex:none; width:52px; height:52px; border-radius:16px;
+  background:var(--cs-blanco); color:var(--cs-verde);
+  display:flex; align-items:center; justify-content:center;
+}
+.cs-landing .cs-slide__icono svg{ width:26px; height:26px; }
+.cs-landing .cs-slide__contador{ font-size:12.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--cs-verde); }
+.cs-landing .cs-slide h3{
+  font-family:var(--cs-display); font-weight:700; font-size:clamp(26px,2.6vw,34px);
+  line-height:1.12; color:var(--cs-texto-oscuro); margin-top:18px;
+}
+.cs-landing .cs-slide p{ font-size:16.5px; line-height:1.65; color:var(--cs-texto-oscuro-suave); margin-top:14px; }
+.cs-landing .cs-slide__lista{ margin-top:20px; display:grid; gap:10px; }
+.cs-landing .cs-slide__lista li{ display:flex; align-items:center; gap:10px; font-size:15px; font-weight:600; color:var(--cs-texto-oscuro); }
+.cs-landing .cs-slide__lista li::before{
+  content:""; flex:none; width:22px; height:22px; border-radius:50%;
+  background:var(--cs-verde) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+.cs-landing .cs-slide__ctas{ display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:28px; }
+.cs-landing .cs-carrusel__controles{ display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:24px; }
+.cs-landing .cs-carrusel__puntos{ display:flex; gap:8px; align-items:center; }
+.cs-landing .cs-carrusel__punto{
+  width:10px; height:10px; border-radius:999px; border:0;
+  background:var(--cs-linea-clara); transition:width .25s ease, background .25s ease;
+}
+.cs-landing .cs-carrusel__punto:hover{ background:var(--cs-linea-oscura); }
+.cs-landing .cs-carrusel__punto[aria-current="true"]{ width:32px; background:var(--cs-verde); }
+.cs-landing .cs-carrusel__flechas{ display:flex; gap:10px; }
+.cs-landing .cs-carrusel__btn{
+  width:52px; height:52px; border-radius:50%; border:2px solid var(--cs-verde);
+  background:var(--cs-blanco); color:var(--cs-verde);
+  display:flex; align-items:center; justify-content:center;
+  transition:background .18s ease, color .18s ease, border-color .18s ease;
+}
+.cs-landing .cs-carrusel__btn:hover{ background:var(--cs-verde); color:var(--cs-blanco); }
+.cs-landing .cs-carrusel__btn--pausa{ border-color:var(--cs-linea-clara); color:var(--cs-texto-oscuro); }
+.cs-landing .cs-carrusel__btn--pausa:hover{ background:var(--cs-ambar); border-color:var(--cs-ambar); color:var(--cs-verde-oscuro); }
+.cs-landing .cs-carrusel__btn svg{ width:20px; height:20px; }
+.cs-landing .cs-carrusel__btn .cs-icono-play{ display:none; }
+.cs-landing .cs-carrusel__btn.is-pausado .cs-icono-play{ display:block; }
+.cs-landing .cs-carrusel__btn.is-pausado .cs-icono-pausa{ display:none; }
+@media (max-width:900px){
+  .cs-landing .cs-slide{ grid-template-columns:1fr; min-height:0; }
+  .cs-landing .cs-slide__media{ aspect-ratio:4 / 3; min-height:0; }
+  .cs-landing .cs-slide__texto{ padding:28px 24px 30px; }
+}
+@media (max-width:560px){
+  .cs-landing .cs-carrusel__nav{ gap:8px; }
+  .cs-landing .cs-carrusel__tab{ font-size:13px; padding:9px 14px; }
+  .cs-landing .cs-slide__ctas .cs-btn{ width:100%; }
+  .cs-landing .cs-carrusel__btn{ width:46px; height:46px; }
+  .cs-landing .cs-slide p{ font-size:15.5px; }
+}
+
+/* SECCIÓN: CIFRAS -------------------------------------------------------- */
+.cs-landing .cs-cifras{ padding:56px var(--cs-gutter); }
+.cs-landing .cs-cifras__grid{ max-width:var(--cs-ancho-contenido); margin:0 auto; display:grid; grid-template-columns:repeat(4,1fr); gap:24px; text-align:center; }
+.cs-landing .cs-cifra dt{ font-family:var(--cs-display); font-weight:800; font-size:clamp(28px,3.4vw,40px); color:var(--cs-ambar); }
+.cs-landing .cs-cifra dd{ margin-top:6px; font-size:13.5px; font-weight:600; color:var(--cs-blanco); }
+@media (max-width:700px){ .cs-landing .cs-cifras__grid{ grid-template-columns:repeat(2,1fr); row-gap:32px; } }
+
+/* SECCIÓN: COBERTURA + FICHA DE LA EMPRESA -------------------------------- */
+.cs-landing .cs-cobertura__grid{ display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); gap:28px; align-items:start; }
+.cs-landing .cs-cobertura__info{ background:var(--cs-verde-oscuro); color:var(--cs-blanco); border-radius:var(--cs-radio-xl); padding:36px; }
+.cs-landing .cs-cobertura__info h3{ font-family:var(--cs-display); font-weight:700; font-size:24px; color:var(--cs-blanco); }
+.cs-landing .cs-cobertura__info > p{ font-size:15.5px; line-height:1.65; color:var(--cs-blanco); margin-top:12px; }
+.cs-landing .cs-ficha{ display:grid; gap:14px; margin-top:24px; }
+.cs-landing .cs-ficha > div{ display:grid; grid-template-columns:130px 1fr; gap:12px; padding-top:14px; border-top:1px solid var(--cs-linea-noche); }
+.cs-landing .cs-ficha dt{ font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--cs-ambar); padding-top:2px; }
+.cs-landing .cs-ficha dd{ font-size:15px; line-height:1.5; color:var(--cs-blanco); }
+.cs-landing .cs-ficha dd a{ text-decoration:underline; text-underline-offset:3px; }
+.cs-landing .cs-cobertura__botones{ display:flex; flex-wrap:wrap; gap:12px; margin-top:28px; }
+.cs-landing .cs-cobertura__info .cs-btn--secundario{ color:var(--cs-blanco); }
+.cs-landing .cs-cobertura__ciudades{ display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+.cs-landing .cs-ciudad{ background:var(--cs-superficie); border:1px solid var(--cs-superficie-borde); border-radius:var(--cs-radio-lg); padding:24px 22px; }
+.cs-landing .cs-ciudad h3{ display:flex; align-items:center; gap:10px; font-family:var(--cs-display); font-size:20px; font-weight:700; color:var(--cs-texto-oscuro); }
+.cs-landing .cs-ciudad h3 svg{ flex:none; width:22px; height:22px; color:var(--cs-verde); }
+.cs-landing .cs-ciudad p{ font-size:14.5px; line-height:1.6; color:var(--cs-texto-oscuro-suave); margin-top:10px; }
+.cs-landing .cs-ciudad__etiqueta{
+  display:inline-block; margin-top:14px; font-size:12px; font-weight:700;
+  background:var(--cs-verde); color:var(--cs-blanco); padding:5px 12px; border-radius:999px;
+}
+.cs-landing .cs-ciudad--ancha{ grid-column:1 / -1; background:var(--cs-ambar); border-color:var(--cs-ambar); }
+.cs-landing .cs-ciudad--ancha h3 svg{ color:var(--cs-verde-oscuro); }
+.cs-landing .cs-ciudad--ancha p{ color:var(--cs-verde-oscuro); }
+.cs-landing .cs-ciudad--ancha a{ font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+@media (max-width:960px){ .cs-landing .cs-cobertura__grid{ grid-template-columns:1fr; } }
+@media (max-width:560px){
+  .cs-landing .cs-cobertura__ciudades{ grid-template-columns:1fr; }
+  .cs-landing .cs-ficha > div{ grid-template-columns:1fr; gap:4px; }
+  .cs-landing .cs-cobertura__info{ padding:28px 22px; }
+  .cs-landing .cs-cobertura__botones .cs-btn{ width:100%; }
+}
+
+/* SECCIÓN: BLOG ---------------------------------------------------------- */
+.cs-landing .cs-blog__grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+.cs-landing .cs-articulo{
+  background:var(--cs-blanco); border-radius:var(--cs-radio-lg); padding:24px 22px;
+  display:flex; flex-direction:column; gap:12px; color:var(--cs-texto-oscuro);
+  transition:transform .2s ease;
+}
+.cs-landing .cs-articulo:hover{ transform:translateY(-6px); }
+.cs-landing .cs-articulo__cat{
+  align-self:flex-start; font-size:12px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
+  color:var(--cs-verde); background:var(--cs-verde-tinte); padding:6px 12px; border-radius:999px;
+}
+.cs-landing .cs-articulo h3{ font-family:var(--cs-display); font-size:19px; font-weight:700; line-height:1.25; color:var(--cs-texto-oscuro); }
+.cs-landing .cs-articulo p{ font-size:14px; line-height:1.55; color:var(--cs-texto-oscuro-suave); flex:1; }
+.cs-landing .cs-articulo__cta{ display:inline-flex; align-items:center; gap:6px; font-size:13.5px; font-weight:700; color:var(--cs-verde); }
+.cs-landing .cs-articulo__cta svg{ width:14px; height:14px; transition:transform .2s ease; }
+.cs-landing .cs-articulo:hover .cs-articulo__cta svg{ transform:translateX(4px); }
+@media (max-width:960px){ .cs-landing .cs-blog__grid{ grid-template-columns:repeat(2,1fr); } }
+@media (max-width:520px){ .cs-landing .cs-blog__grid{ grid-template-columns:1fr; } }
+
+/* SECCIÓN: PREGUNTAS FRECUENTES ------------------------------------------- */
+.cs-landing .cs-faq__lista{ display:flex; flex-direction:column; gap:14px; max-width:860px; margin:0 auto; }
+.cs-landing .cs-faq__item{ background:var(--cs-superficie); border:1px solid var(--cs-superficie-borde); border-radius:16px; padding:4px 24px; }
+.cs-landing .cs-faq__item summary{
+  cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:18px 0; font-weight:700; font-size:17px; line-height:1.4; color:var(--cs-texto-en-superficie);
+}
+.cs-landing .cs-faq__item summary::-webkit-details-marker{ display:none; }
+.cs-landing .cs-faq__item__icono{
+  flex:0 0 auto; width:26px; height:26px; border-radius:50%;
+  background:var(--cs-verde); color:var(--cs-blanco);
+  display:flex; align-items:center; justify-content:center;
+  font-size:16px; font-weight:700; transition:transform .2s ease;
+}
+.cs-landing .cs-faq__item[open] .cs-faq__item__icono{ transform:rotate(45deg); }
+.cs-landing .cs-faq__item p{ margin:0 0 20px; color:var(--cs-texto-en-superficie-suave); font-size:15.5px; line-height:1.65; max-width:72ch; }
+.cs-landing .cs-faq__item p a{ color:var(--cs-verde); font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+
+/* SECCIÓN: CTA FINAL ------------------------------------------------------ */
+.cs-landing .cs-cta-final{ padding:88px var(--cs-gutter); position:relative; overflow:hidden; }
+.cs-landing .cs-cta-final__decor{ position:absolute; border-radius:50%; border:2px dashed var(--cs-linea-clara); }
+.cs-landing .cs-cta-final__decor--1{ width:340px; height:340px; top:-120px; right:-100px; }
+.cs-landing .cs-cta-final__decor--2{ width:200px; height:200px; bottom:-80px; left:8%; }
+.cs-landing .cs-cta-final__grid{ position:relative; max-width:var(--cs-ancho-contenido); margin:0 auto; display:flex; align-items:flex-end; flex-wrap:wrap; gap:24px; }
+.cs-landing .cs-cta-final__mascota{ flex:0 0 220px; width:220px; height:auto; max-width:100%; }
+.cs-landing .cs-cta-final__contenido{ position:relative; flex:1 1 320px; min-width:0; max-width:680px; text-align:left; }
+.cs-landing .cs-cta-final h2{ font-family:var(--cs-display); font-weight:800; font-size:clamp(30px,4vw,44px); line-height:1.12; color:var(--cs-texto-titulo); margin-top:18px; }
+.cs-landing .cs-cta-final p{ font-size:17px; line-height:1.6; color:var(--cs-texto-cuerpo); margin-top:16px; max-width:52ch; }
+.cs-landing .cs-cta-final__botones{ display:flex; flex-wrap:wrap; gap:14px; margin-top:34px; }
+.cs-landing .cs-cta-final .cs-eyebrow{ background:var(--cs-verde-tinte); }
+@media (max-width:860px){
+  .cs-landing .cs-cta-final__grid{ flex-direction:column; align-items:center; text-align:center; }
+  .cs-landing .cs-cta-final__mascota{ flex:0 0 auto; width:180px; }
+  .cs-landing .cs-cta-final__contenido{ text-align:center; }
+  .cs-landing .cs-cta-final p{ margin-inline:auto; }
+  .cs-landing .cs-cta-final__botones{ justify-content:center; }
+}
+@media (max-width:560px){
+  .cs-landing .cs-cta-final__botones{ flex-direction:column; width:100%; }
+  .cs-landing .cs-cta-final__botones .cs-btn{ width:100%; }
+}
+</style>
+
+<div class="cs-landing">
+
+  <!-- HERO -->
+  <section class="cs-hero cs-tema-verde" aria-labelledby="cs-h1">
+    <div class="cs-hero__grid">
+      <div class="cs-hero__contenido">
+        <span class="cs-eyebrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-4Z"/></svg>
+          Más que un servicio
+        </span>
+        <h1 class="cs-hero__titulo" id="cs-h1">Aseo, mantenimiento e insumos en Villavicencio, <em>bajo control.</em></h1>
+        <p class="cs-hero__subtitulo">Empresa de aseo, jardinería, mantenimiento de piscinas, salvavidas, mantenimiento locativo e instalaciones para hogares, empresas y conjuntos residenciales de Villavicencio, Puerto López, Restrepo y Acacías. Además, vendemos insumos de aseo de uso profesional.</p>
+        <div class="cs-hero__ctas">
+          <a href="https://controlsas.com.co/servicios/" class="cs-btn cs-btn--primario">Solicitar servicio</a>
+          <a href="https://controlsas.com.co/productos/" class="cs-btn cs-btn--secundario">Comprar insumos de aseo</a>
+          <a href="https://wa.me/573212275000" target="_blank" rel="noopener" class="cs-btn cs-btn--whatsapp">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1-.2.2-.7.8-.8 1-.2.2-.3.2-.5.1-.2-.1-1-.4-1.9-1.2-.7-.6-1.2-1.4-1.3-1.6-.2-.2 0-.4.1-.5l.4-.4c.1-.1.2-.2.2-.4.1-.2 0-.3 0-.5s-.6-1.5-.9-2c-.2-.5-.4-.4-.6-.5h-.5c-.2 0-.5.1-.7.3-.2.2-1 1-1 2.3 0 1.4 1 2.7 1.1 2.9.1.2 2 3 4.8 4.2.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2-.1-.1-.2-.2-.5-.3Z"/></svg>
+            Hablar por WhatsApp
+          </a>
+        </div>
+        <div class="cs-hero__confianza">
+          <span class="cs-hero__confianza-icono">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.1 7-11.5A7 7 0 0 0 5 9.5C5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/></svg>
+          </span>
+          <p><strong>Sede en Villavicencio, con cobertura en Puerto López, Restrepo y Acacías.</strong><br>
+          Desde 2018 · Lunes a viernes de 7:00 a.&nbsp;m. a 4:00 p.&nbsp;m. y sábados hasta las 11:00 a.&nbsp;m.</p>
+        </div>
+      </div>
+      <div class="cs-hero__visual">
+        <div class="cs-hero__blob" aria-hidden="true"></div>
+        <div class="cs-hero__anillo cs-hero__anillo--1" aria-hidden="true"></div>
+        <div class="cs-hero__anillo cs-hero__anillo--2" aria-hidden="true"></div>
+        <div class="cs-hero__chip cs-hero__chip--1" aria-hidden="true">
+          <span class="cs-icono-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20 9 9M14.5 3.5 20 9l-3 3-5.5-5.5 3-3Z"/><path d="M4 20c2-4 4-5 6-5"/></svg></span>
+          Aseo
+        </div>
+        <div class="cs-hero__chip cs-hero__chip--2" aria-hidden="true">
+          <span class="cs-icono-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4M10 2v3.5L6.5 9.5A2 2 0 0 0 6 11v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-9a2 2 0 0 0-.5-1.3L14 5.5V2"/><path d="M8 15h8"/></svg></span>
+          Insumos
+        </div>
+        <div class="cs-hero__chip cs-hero__chip--3" aria-hidden="true">
+          <span class="cs-icono-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.7 6.3 3 3M9 15l-4.5 4.5M3 21l1.5-4.5L13 8l3 3-8.5 8.5L3 21Z"/></svg></span>
+          Mantenimiento
+        </div>
+        <!-- Imagen nueva (uniforme oscuro): docs/landing-seo/imagenes/controlito-saludo-uniforme-oscuro.png,
+             subida a Medios en 2026/10. Si aun no existe, onerror muestra el Controlito anterior. -->
+        <img class="cs-hero__mascota" src="https://controlsas.com.co/wp-content/uploads/2026/10/controlito-saludo-uniforme-oscuro.png" width="800" height="1370" alt="Controlito, la mascota de Control S.A.S., saludando con su uniforme de trabajo" fetchpriority="high" decoding="async" data-no-lazy="1" onerror="this.onerror=null;this.src='https://controlsas.com.co/wp-content/uploads/2026/08/Controlito-sin-fondo-625x1024.png';">
+
+      </div>
+    </div>
+  </section>
+
+  <!-- CATEGORÍAS -->
+  <section class="cs-seccion cs-categorias cs-tema-blanco" id="servicios" aria-labelledby="cs-h2-servicios">
+    <div class="cs-contenedor">
+      <div class="cs-encabezado-seccion cs-categorias__intro">
+        <div class="cs-intro-seccion">
+          <span class="cs-eyebrow">Nuestros servicios</span>
+          <h2 class="cs-titulo-seccion" id="cs-h2-servicios">Servicios de aseo, mantenimiento e instalaciones en Villavicencio</h2>
+          <p>Doce servicios y un catálogo de insumos de aseo, con una sola llamada: desde una gotera hasta el aseo completo de las zonas comunes de tu conjunto. Elige la categoría y agenda en minutos.</p>
+        </div>
+      </div>
+
+      <div class="cs-categorias__grupo">
+        <div class="cs-categorias__grupo-header">
+          <div class="cs-categorias__grupo-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20 9 9M14.5 3.5 20 9l-3 3-5.5-5.5 3-3Z"/><path d="M4 20c2-4 4-5 6-5"/></svg>
+          </div>
+          <div>
+            <h3 class="cs-categorias__grupo-titulo">Control Limpieza</h3>
+            <p class="cs-categorias__grupo-desc">Aseo, jardinería, piscinas, salvavidas, mantenimiento locativo e insumos de aseo para mantener tu espacio impecable.</p>
+          </div>
+        </div>
+        <div class="cs-categorias__grid">
+          <a href="https://controlsas.com.co/servicios-de-aseo/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20 9 9M14.5 3.5 20 9l-3 3-5.5-5.5 3-3Z"/><path d="M4 20c2-4 4-5 6-5"/></svg></span>
+            <h3>Aseo</h3>
+            <p>Aseo por días u horas y aseo profundo para hogares, empresas y conjuntos.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar aseo <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/productos/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4M10 2v3.5L6.5 9.5A2 2 0 0 0 6 11v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-9a2 2 0 0 0-.5-1.3L14 5.5V2"/><path d="M8 15h8"/></svg></span>
+            <h3>Insumos de aseo</h3>
+            <p>Desinfectantes, desengrasantes y detergentes de uso profesional.</p>
+            <span class="cs-tarjeta-categoria__cta">Ver insumos <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/servicios-de-jardineria/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M12 13c0-5 4-8 8-8 0 5-3 8-8 8Z"/><path d="M12 15c0-4-3-6-7-6 0 4 3 6 7 6Z"/></svg></span>
+            <h3>Jardinería</h3>
+            <p>Guadaña, corte de césped y poda de swinglea o cercas vivas.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar jardinería <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/servicios-de-piscina/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0"/><path d="M3 21c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0"/><path d="M7 13V6a2 2 0 0 1 2-2h1l6 6"/></svg></span>
+            <h3>Piscinas</h3>
+            <p>Limpieza, balance químico del agua y revisión de filtro y bomba.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar piscina <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://wa.me/573212275000?text=Hola%2C%20quiero%20cotizar%20el%20servicio%20de%20salvavidas%20para%20piscina" target="_blank" rel="noopener" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m5.6 5.6 3.6 3.6M14.8 14.8l3.6 3.6M14.8 9.2l3.6-3.6M5.6 18.4l3.6-3.6"/></svg></span>
+            <h3>Salvavidas</h3>
+            <p>Salvamento acuático para piscinas de conjuntos, clubes y empresas.</p>
+            <span class="cs-tarjeta-categoria__cta">Cotizar salvavidas <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/control-instalo/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="15" height="6" rx="1.5"/><path d="M18 6h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-8v3"/><rect x="10" y="14" width="4" height="7" rx="1"/></svg></span>
+            <h3>Mantenimiento locativo</h3>
+            <p>Pintura, resanes, soldadura, lavado de tanques y reparaciones.</p>
+            <span class="cs-tarjeta-categoria__cta">Ver mantenimiento <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+        </div>
+      </div>
+
+      <div class="cs-categorias__grupo">
+        <div class="cs-categorias__grupo-header">
+          <div class="cs-categorias__grupo-avatar cs-categorias__grupo-avatar--instalo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18M8 9V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3"/><rect x="3" y="9" width="18" height="10" rx="2"/><path d="M12 9v10"/></svg>
+          </div>
+          <div>
+            <h3 class="cs-categorias__grupo-titulo">Control Instalo</h3>
+            <p class="cs-categorias__grupo-desc">Plomería, electricidad, instalaciones y todo lo técnico, resuelto por un solo equipo.</p>
+          </div>
+        </div>
+        <div class="cs-categorias__grid">
+          <a href="https://controlsas.com.co/servicios-de-plomeria/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s5.5 6.4 5.5 10.4a5.5 5.5 0 1 1-11 0C6.5 9.1 12 2.7 12 2.7Z"/></svg></span>
+            <h3>Plomería</h3>
+            <p>Grifería, sanitarios, lavadoras, neveras y destaponamiento con sonda.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar plomería <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/servicios-de-electricidad/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></span>
+            <h3>Electricidad</h3>
+            <p>Tomacorrientes, lámparas, ventiladores y revisión de la red eléctrica.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar electricidad <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/servicios-de-instalaciones/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14.7 6.3 3 3M9 15l-4.5 4.5M3 21l1.5-4.5L13 8l3 3-8.5 8.5L3 21Z"/><path d="m17 3 4 4-2 2-4-4 2-2Z"/></svg></span>
+            <h3>Instalaciones</h3>
+            <p>Soportes de TV, cortinas, toldos, asadores y muebles modulares.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar instalación <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/servicios-de-cerrajeria/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4"/><path d="m11 11 9 9M17 15l3 3M14 18l3 3"/></svg></span>
+            <h3>Cerrajería</h3>
+            <p>Cambio e instalación de cerraduras, cerrojos y chapas soldadas.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar cerrajería <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/servicios-de-vidrieria/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/></svg></span>
+            <h3>Vidriería</h3>
+            <p>Limpieza de vidrios en oficinas, locales y edificios.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar vidriería <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/servicios-de-todero-premium/" class="cs-tarjeta-categoria cs-tarjeta-categoria--destacada">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18M8 9V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3"/><rect x="3" y="9" width="18" height="10" rx="2"/><path d="M12 9v10"/></svg></span>
+            <h3>Todero Premium</h3>
+            <p>Un técnico para varias reparaciones el mismo día, por medio día o día completo.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar todero <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+          <a href="https://controlsas.com.co/servicios-de-canaletas/" class="cs-tarjeta-categoria">
+            <span class="cs-tarjeta-categoria__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M5 8v3a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V8M13 8v3a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V8"/><path d="M12 13v8"/></svg></span>
+            <h3>Canaletas</h3>
+            <p>Limpieza de canaletas por metro lineal para evitar filtraciones.</p>
+            <span class="cs-tarjeta-categoria__cta">Agendar canaletas <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- POR QUÉ -->
+  <section class="cs-seccion cs-porque cs-tema-verde" aria-labelledby="cs-h2-porque">
+    <div class="cs-contenedor">
+      <div class="cs-encabezado-seccion">
+        <div class="cs-intro-seccion">
+          <span class="cs-eyebrow">¿Por qué Control S.A.S.?</span>
+          <h2 class="cs-titulo-seccion" id="cs-h2-porque">Una sola empresa para el aseo y el mantenimiento de tu espacio</h2>
+          <p>Coordinamos aseo, jardinería, piscinas, mantenimiento e instalaciones sin que tengas que llamar a cinco proveedores distintos.</p>
+        </div>
+      </div>
+      <div class="cs-porque__grid">
+        <div class="cs-porque__foto">
+          <span class="cs-porque__foto-etiqueta">Controlito Todero</span>
+          <img src="https://controlsas.com.co/wp-content/uploads/2026/08/controlito-todero-768x960.png" width="768" height="960" loading="lazy" decoding="async" alt="Controlito Todero, mascota del técnico de mantenimiento de Control S.A.S.">
+        </div>
+        <div class="cs-porque__lista">
+          <div class="cs-porque__item">
+            <span class="cs-porque__item-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
+            <h3>Personal capacitado y uniformado</h3>
+            <p>Operarios y técnicos con experiencia, elementos de protección personal y protocolos de seguridad y salud en el trabajo (SG-SST).</p>
+          </div>
+          <div class="cs-porque__item">
+            <span class="cs-porque__item-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 18h4"/><path d="m9.5 10.5 2 2 3.5-4"/></svg></span>
+            <h3>Supervisión física y digital</h3>
+            <p>En conjuntos y empresas cada actividad queda registrada en nuestra app con fotos de evidencia, hora y ubicación, e informes para la administración.</p>
+          </div>
+          <div class="cs-porque__item">
+            <span class="cs-porque__item-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span>
+            <h3>Soluciones integrales</h3>
+            <p>Aseo, jardinería, piscinas, salvavidas, mantenimiento locativo, instalaciones e insumos con un solo proveedor.</p>
+          </div>
+          <div class="cs-porque__item">
+            <span class="cs-porque__item-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
+            <h3>Empresa legal desde 2018</h3>
+            <p>Más de 8 años de experiencia, facturación electrónica y precios publicados en línea para que sepas cuánto pagas.</p>
+          </div>
+          <div class="cs-porque__item cs-porque__item--ancho">
+            <span class="cs-porque__item-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.1 7-11.5A7 7 0 0 0 5 9.5C5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/></svg></span>
+            <div>
+              <h3>Cobertura regional</h3>
+              <p>Villavicencio, Puerto López, Restrepo, Acacías y municipios cercanos del Meta.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROCESO -->
+  <section class="cs-seccion cs-proceso cs-tema-blanco" aria-labelledby="cs-h2-proceso">
+    <div class="cs-contenedor">
+      <div class="cs-encabezado-seccion">
+        <div class="cs-intro-seccion">
+          <span class="cs-eyebrow">Cómo funciona</span>
+          <h2 class="cs-titulo-seccion" id="cs-h2-proceso">Cómo contratar aseo o mantenimiento en 5 pasos</h2>
+          <p>Un proceso simple, pensado para que no tengas que hacerle seguimiento a nada.</p>
+        </div>
+      </div>
+      <ol class="cs-proceso__pasos" style="list-style:none;padding:0;">
+        <li class="cs-proceso__paso"><div class="cs-proceso__numero" aria-hidden="true">01</div><h3>Elige tu servicio</h3><p>Aseo, jardinería, piscinas, salvavidas, mantenimiento, instalaciones o insumos.</p></li>
+        <li class="cs-proceso__paso"><div class="cs-proceso__numero" aria-hidden="true">02</div><h3>Solicita atención</h3><p>Agenda en la página o escríbenos por WhatsApp al 321 227 5000.</p></li>
+        <li class="cs-proceso__paso"><div class="cs-proceso__numero" aria-hidden="true">03</div><h3>Coordinamos el servicio</h3><p>Confirmamos fecha, hora y el operario o técnico asignado, con 24 horas de anticipación.</p></li>
+        <li class="cs-proceso__paso"><div class="cs-proceso__numero" aria-hidden="true">04</div><h3>Realizamos el trabajo</h3><p>Nuestro equipo llega uniformado, con sus herramientas, y ejecuta el servicio.</p></li>
+        <li class="cs-proceso__paso"><div class="cs-proceso__numero" aria-hidden="true">05</div><h3>Disfruta el resultado</h3><p>Revisas el trabajo terminado y recibes tu factura electrónica.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- EMPIEZA AQUÍ: COMPRAR INSUMOS / AGENDAR SERVICIOS / SER ALIADO -->
+  <section class="cs-seccion cs-caminos cs-tema-verde" id="empieza-aqui" aria-labelledby="cs-h2-caminos">
+    <div class="cs-contenedor">
+      <div class="cs-encabezado-seccion">
+        <div class="cs-intro-seccion">
+          <span class="cs-eyebrow">Empieza aquí</span>
+          <h2 class="cs-titulo-seccion" id="cs-h2-caminos">Compra insumos de aseo, agenda un servicio o hazte aliado</h2>
+          <p>Todo desde la misma página, para hogares, empresas y conjuntos residenciales de Villavicencio y el Meta.</p>
+        </div>
+      </div>
+      <div class="cs-caminos__grid">
+
+        <article class="cs-camino cs-camino--blanco">
+          <div class="cs-camino__cabecera">
+            <span class="cs-camino__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4M10 2v3.5L6.5 9.5A2 2 0 0 0 6 11v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-9a2 2 0 0 0-.5-1.3L14 5.5V2"/><path d="M8 15h8"/></svg></span>
+            <span class="cs-camino__etiqueta">Tienda en línea</span>
+          </div>
+          <h3>Comprar insumos de aseo</h3>
+          <p>Productos de limpieza de uso profesional para hogares, conjuntos, empresas, restaurantes e industria.</p>
+          <ul class="cs-camino__lista">
+            <li><a href="https://controlsas.com.co/categoria-producto/aseo/desinfectantes-y-ambientadores/">Desinfectantes y bactericidas</a></li>
+            <li><a href="https://controlsas.com.co/categoria-producto/aseo/detergentes-y-jabones/">Detergentes y desengrasantes industriales</a></li>
+            <li><a href="https://controlsas.com.co/producto/sanitabs/">Cloro para piscina (Sanitabs)</a></li>
+          </ul>
+          <a href="https://controlsas.com.co/productos/" class="cs-btn cs-btn--primario cs-camino__boton">Comprar insumos</a>
+        </article>
+
+        <article class="cs-camino cs-camino--ambar">
+          <div class="cs-camino__cabecera">
+            <span class="cs-camino__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="m9 15 2 2 4-4"/></svg></span>
+            <span class="cs-camino__etiqueta">Reserva en línea</span>
+          </div>
+          <h3>Agendar un servicio</h3>
+          <p>Elige el servicio, la fecha y el turno. Nuestro equipo asigna al operario o técnico adecuado y te confirma antes de la visita.</p>
+          <ul class="cs-camino__lista">
+            <li>Aseo, jardinería, piscinas y salvavidas</li>
+            <li>Mantenimiento, plomería, electricidad e instalaciones</li>
+            <li>Precios publicados antes de pagar</li>
+          </ul>
+          <a href="https://controlsas.com.co/servicios/" class="cs-btn cs-btn--oscuro cs-camino__boton">Agendar servicio</a>
+        </article>
+
+        <article class="cs-camino cs-camino--oscuro">
+          <div class="cs-camino__cabecera">
+            <span class="cs-camino__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-5h6v5M9 11h.01M15 11h.01"/></svg></span>
+            <span class="cs-camino__etiqueta">Conjuntos y empresas</span>
+          </div>
+          <h3>¿Quieres ser aliado?</h3>
+          <p>Registra tu conjunto residencial o empresa y, cuando aprobemos la solicitud, accede a beneficios en compras y servicios.</p>
+          <ul class="cs-camino__lista">
+            <li>Crédito para pagar a fin de mes, según tu cupo</li>
+            <li>Descuentos y productos exclusivos para conjuntos</li>
+            <li>Cupo y consumo visibles en tu cuenta</li>
+          </ul>
+          <p class="cs-camino__nota">Solo necesitas el RUT y la cédula del representante legal.</p>
+          <a href="https://controlsas.com.co/registro-conjunto/" class="cs-btn cs-btn--primario cs-camino__boton">Registrar mi conjunto</a>
+          <a href="https://controlsas.com.co/trabaja-con-nosotros/" class="cs-camino__extra">¿Eres operario? Trabaja con nosotros</a>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- CARRUSEL: ASÍ DEJAMOS CADA ESPACIO -->
+  <section class="cs-seccion cs-trabajos cs-tema-blanco" id="trabajos-realizados" aria-labelledby="cs-h2-trabajos">
+    <div class="cs-contenedor">
+      <div class="cs-encabezado-seccion">
+        <div class="cs-intro-seccion">
+          <span class="cs-eyebrow">Trabajos realizados</span>
+          <h2 class="cs-titulo-seccion" id="cs-h2-trabajos">Así dejamos cada espacio</h2>
+          <p>Fotos reales de nuestro equipo en conjuntos residenciales, empresas y hogares de Villavicencio y el Meta. Conoce cada servicio:</p>
+        </div>
+      </div>
+
+      <div class="cs-carrusel" data-cs-carrusel aria-roledescription="carrusel" aria-label="Servicios de Control S.A.S. en fotos">
+        <div class="cs-carrusel__nav" aria-label="Elegir servicio">
+          <button type="button" class="cs-carrusel__tab" data-cs-ir="0" aria-controls="cs-slide-aseo">Aseo</button>
+          <button type="button" class="cs-carrusel__tab" data-cs-ir="1" aria-controls="cs-slide-jardineria">Jardinería</button>
+          <button type="button" class="cs-carrusel__tab" data-cs-ir="2" aria-controls="cs-slide-piscinas">Piscinas</button>
+          <button type="button" class="cs-carrusel__tab" data-cs-ir="3" aria-controls="cs-slide-salvavidas">Salvavidas</button>
+          <button type="button" class="cs-carrusel__tab" data-cs-ir="4" aria-controls="cs-slide-locativo">Mantenimiento locativo</button>
+          <button type="button" class="cs-carrusel__tab" data-cs-ir="5" aria-controls="cs-slide-instalaciones">Instalaciones</button>
+        </div>
+
+        <div class="cs-carrusel__viewport" tabindex="0" aria-label="Diapositivas de servicios. Usa las flechas del teclado para avanzar.">
+          <div class="cs-carrusel__pista">
+
+            <article class="cs-slide" id="cs-slide-aseo" aria-roledescription="diapositiva" aria-label="1 de 6: Aseo">
+              <figure class="cs-slide__media">
+                <img src="https://controlsas.com.co/wp-content/uploads/2025/07/Imagen-de-WhatsApp-2025-02-25-a-las-11.25.18_d0c2e183-768x1024.jpg" width="768" height="1024" loading="lazy" decoding="async" alt="Operaria de Control S.A.S. lavando con máquina el piso de la recepción de un conjunto residencial en Villavicencio">
+                <figcaption>Aseo de zonas comunes · Villavicencio</figcaption>
+              </figure>
+              <div class="cs-slide__texto">
+                <div class="cs-slide__cabecera">
+                  <span class="cs-slide__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20 9 9M14.5 3.5 20 9l-3 3-5.5-5.5 3-3Z"/><path d="M4 20c2-4 4-5 6-5"/></svg></span>
+                  <span class="cs-slide__contador">01 / 06 · Control Limpieza</span>
+                </div>
+                <h3>Servicio de aseo para conjuntos, empresas y hogares</h3>
+                <p>Aseo por días u horas y aseo profundo en Villavicencio, Puerto López, Restrepo y Acacías. Lavamos y brillamos pisos con maquinaria, desinfectamos baños y cocinas y mantenemos impecables las zonas comunes de conjuntos residenciales, oficinas y locales.</p>
+                <ul class="cs-slide__lista">
+                  <li>Jornadas de 4, 6 u 8 horas</li>
+                  <li>Aseo profundo tras eventos, mudanzas u obras</li>
+                  <li>Maquinaria para lavado de pisos</li>
+                </ul>
+                <div class="cs-slide__ctas">
+                  <a href="https://controlsas.com.co/servicios-de-aseo/" class="cs-btn cs-btn--primario">Agendar aseo</a>
+                  <a href="https://wa.me/573212275000?text=Hola%2C%20quiero%20cotizar%20un%20servicio%20de%20aseo" target="_blank" rel="noopener" class="cs-btn cs-btn--secundario">Cotizar por WhatsApp</a>
+                </div>
+              </div>
+            </article>
+
+            <article class="cs-slide" id="cs-slide-jardineria" aria-roledescription="diapositiva" aria-label="2 de 6: Jardinería">
+              <figure class="cs-slide__media">
+                <img src="https://controlsas.com.co/wp-content/uploads/2025/07/Imagen-de-WhatsApp-2025-02-25-a-las-11.20.55_e659f07c-768x1024.webp" width="768" height="1024" loading="lazy" decoding="async" alt="Jardinero de Control S.A.S. con careta y delantal de protección guadañando el césped de un conjunto residencial en Villavicencio">
+                <figcaption>Guadaña y corte de césped</figcaption>
+              </figure>
+              <div class="cs-slide__texto">
+                <div class="cs-slide__cabecera">
+                  <span class="cs-slide__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M12 13c0-5 4-8 8-8 0 5-3 8-8 8Z"/><path d="M12 15c0-4-3-6-7-6 0 4 3 6 7 6Z"/></svg></span>
+                  <span class="cs-slide__contador">02 / 06 · Control Limpieza</span>
+                </div>
+                <h3>Jardinería, guadaña y poda de cercas vivas</h3>
+                <p>Corte de césped y maleza con guadaña, poda de swinglea y mantenimiento periódico de zonas verdes para conjuntos, fincas, empresas y casas en Villavicencio y Restrepo. Trabajamos con equipo de protección completo y recogemos el material vegetal en el punto que definas.</p>
+                <ul class="cs-slide__lista">
+                  <li>Guadaña y corte de césped y maleza</li>
+                  <li>Poda de swinglea y cercas vivas</li>
+                  <li>Planes mensuales de zonas verdes</li>
+                </ul>
+                <div class="cs-slide__ctas">
+                  <a href="https://controlsas.com.co/servicios-de-jardineria/" class="cs-btn cs-btn--primario">Agendar jardinería</a>
+                  <a href="https://wa.me/573212275000?text=Hola%2C%20quiero%20cotizar%20un%20servicio%20de%20jardiner%C3%ADa" target="_blank" rel="noopener" class="cs-btn cs-btn--secundario">Cotizar por WhatsApp</a>
+                </div>
+              </div>
+            </article>
+
+            <article class="cs-slide" id="cs-slide-piscinas" aria-roledescription="diapositiva" aria-label="3 de 6: Mantenimiento de piscinas">
+              <figure class="cs-slide__media">
+                <img src="https://controlsas.com.co/wp-content/uploads/2024/10/Mantenimiento-de-piscinas.jpeg" width="1200" height="1600" loading="lazy" decoding="async" alt="Técnico de Control S.A.S. limpiando con limpiafondos la piscina de un conjunto residencial en Villavicencio">
+                <figcaption>Mantenimiento de piscina</figcaption>
+              </figure>
+              <div class="cs-slide__texto">
+                <div class="cs-slide__cabecera">
+                  <span class="cs-slide__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0"/><path d="M3 21c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0"/><path d="M7 13V6a2 2 0 0 1 2-2h1l6 6"/></svg></span>
+                  <span class="cs-slide__contador">03 / 06 · Control Limpieza</span>
+                </div>
+                <h3>Mantenimiento de piscinas</h3>
+                <p>Limpieza de fondo, paredes y superficie, revisión del filtro y la bomba y balance químico del agua (cloro, pH y alguicida) para piscinas de conjuntos, casas, fincas, clubes y hoteles. Visitas puntuales o planes semanales, quincenales o mensuales.</p>
+                <ul class="cs-slide__lista">
+                  <li>Limpieza y aspirado de la piscina</li>
+                  <li>Control de pH, cloro y alguicida</li>
+                  <li>Revisión de filtro y bomba</li>
+                </ul>
+                <div class="cs-slide__ctas">
+                  <a href="https://controlsas.com.co/servicios-de-piscina/" class="cs-btn cs-btn--primario">Agendar piscina</a>
+                  <a href="https://wa.me/573212275000?text=Hola%2C%20quiero%20cotizar%20el%20mantenimiento%20de%20una%20piscina" target="_blank" rel="noopener" class="cs-btn cs-btn--secundario">Cotizar por WhatsApp</a>
+                </div>
+              </div>
+            </article>
+
+            <article class="cs-slide" id="cs-slide-salvavidas" aria-roledescription="diapositiva" aria-label="4 de 6: Salvavidas">
+              <figure class="cs-slide__media">
+                <img src="https://controlsas.com.co/wp-content/uploads/2026/10/salvavidas-landing-768x1024.jpeg" width="768" height="1024" loading="lazy" decoding="async" alt="Salvavidas de Control S.A.S. vigilando la piscina de un conjunto residencial en Villavicencio">
+                <figcaption>Salvavidas en conjunto residencial</figcaption>
+              </figure>
+              <div class="cs-slide__texto">
+                <div class="cs-slide__cabecera">
+                  <span class="cs-slide__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m5.6 5.6 3.6 3.6M14.8 14.8l3.6 3.6M14.8 9.2l3.6-3.6M5.6 18.4l3.6-3.6"/></svg></span>
+                  <span class="cs-slide__contador">04 / 06 · Control Limpieza</span>
+                </div>
+                <h3>Salvavidas para piscinas de conjuntos y clubes</h3>
+                <p>Salvamento acuático con personal que vigila la piscina durante todo el horario de uso, incluidos fines de semana y festivos. Ayuda a los conjuntos residenciales a cumplir las normas de seguridad en piscinas de uso colectivo (Ley 1209 de 2008) y a proteger a niños y residentes.</p>
+                <ul class="cs-slide__lista">
+                  <li>Turnos en fines de semana y festivos</li>
+                  <li>Personal uniformado y supervisado</li>
+                  <li>Para conjuntos, clubes y empresas</li>
+                </ul>
+                <div class="cs-slide__ctas">
+                  <a href="https://wa.me/573212275000?text=Hola%2C%20quiero%20cotizar%20el%20servicio%20de%20salvavidas%20para%20piscina" target="_blank" rel="noopener" class="cs-btn cs-btn--primario">Cotizar salvavidas</a>
+                  <a href="https://controlsas.com.co/control-limpieza/" class="cs-btn cs-btn--secundario">Ver Control Limpieza</a>
+                </div>
+              </div>
+            </article>
+
+            <article class="cs-slide" id="cs-slide-locativo" aria-roledescription="diapositiva" aria-label="5 de 6: Mantenimiento locativo">
+              <figure class="cs-slide__media">
+                <img src="https://controlsas.com.co/wp-content/uploads/2026/01/d944be50-f3fd-4254-8b4f-0cd2027b3664-768x958.jpeg" width="768" height="958" loading="lazy" decoding="async" alt="Técnico de Control S.A.S. pintando con rodillo de extensión el muro exterior de una vivienda">
+                <figcaption>Pintura y mantenimiento locativo</figcaption>
+              </figure>
+              <div class="cs-slide__texto">
+                <div class="cs-slide__cabecera">
+                  <span class="cs-slide__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="15" height="6" rx="1.5"/><path d="M18 6h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-8v3"/><rect x="10" y="14" width="4" height="7" rx="1"/></svg></span>
+                  <span class="cs-slide__contador">05 / 06 · Mantenimiento</span>
+                </div>
+                <h3>Mantenimiento locativo para conjuntos y empresas</h3>
+                <p>Pintura de muros, fachadas y techos, resanes, arreglo de adoquines, soldadura de puertas y barandas, lavado de tanques, limpieza de canaletas y trabajos en altura. Mantenemos en buen estado zonas comunes, oficinas y locales sin que tengas que coordinar varios contratistas.</p>
+                <ul class="cs-slide__lista">
+                  <li>Pintura por metro cuadrado</li>
+                  <li>Soldadura, resanes y adoquines</li>
+                  <li>Lavado de tanques y canaletas</li>
+                </ul>
+                <div class="cs-slide__ctas">
+                  <a href="https://controlsas.com.co/control-instalo/" class="cs-btn cs-btn--primario">Ver mantenimiento locativo</a>
+                  <a href="https://wa.me/573212275000?text=Hola%2C%20quiero%20cotizar%20un%20mantenimiento%20locativo" target="_blank" rel="noopener" class="cs-btn cs-btn--secundario">Cotizar por WhatsApp</a>
+                </div>
+              </div>
+            </article>
+
+            <article class="cs-slide" id="cs-slide-instalaciones" aria-roledescription="diapositiva" aria-label="6 de 6: Instalaciones">
+              <figure class="cs-slide__media">
+                <img src="https://controlsas.com.co/wp-content/uploads/2025/08/Imagen-de-WhatsApp-2025-06-13-a-las-09.42.01_26c581f1-768x1024.webp" width="768" height="1024" loading="lazy" decoding="async" alt="Técnico de Control S.A.S. instalando con taladro un soporte de televisor en la pared">
+                <figcaption>Instalación de soporte de TV</figcaption>
+              </figure>
+              <div class="cs-slide__texto">
+                <div class="cs-slide__cabecera">
+                  <span class="cs-slide__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14.7 6.3 3 3M9 15l-4.5 4.5M3 21l1.5-4.5L13 8l3 3-8.5 8.5L3 21Z"/><path d="m17 3 4 4-2 2-4-4 2-2Z"/></svg></span>
+                  <span class="cs-slide__contador">06 / 06 · Control Instalo</span>
+                </div>
+                <h3>Instalaciones, plomería y electricidad a domicilio</h3>
+                <p>Instalamos soportes de TV, cortinas y persianas, toldos, lámparas, ventiladores, lavadoras, neveras, sanitarios y grifería; armamos muebles modulares y cambiamos cerraduras. Técnicos con herramienta propia y garantía sobre el trabajo en Villavicencio y alrededores.</p>
+                <ul class="cs-slide__lista">
+                  <li>Soportes de TV, cortinas y muebles</li>
+                  <li>Plomería y electricidad</li>
+                  <li>Cerrajería y vidriería</li>
+                </ul>
+                <div class="cs-slide__ctas">
+                  <a href="https://controlsas.com.co/servicios-de-instalaciones/" class="cs-btn cs-btn--primario">Agendar instalación</a>
+                  <a href="https://wa.me/573212275000?text=Hola%2C%20quiero%20cotizar%20una%20instalaci%C3%B3n" target="_blank" rel="noopener" class="cs-btn cs-btn--secundario">Cotizar por WhatsApp</a>
+                </div>
+              </div>
+            </article>
+
+          </div>
+        </div>
+
+        <div class="cs-carrusel__controles">
+          <div class="cs-carrusel__puntos">
+            <button type="button" class="cs-carrusel__punto" data-cs-ir="0" aria-label="Ir a Aseo"></button>
+            <button type="button" class="cs-carrusel__punto" data-cs-ir="1" aria-label="Ir a Jardinería"></button>
+            <button type="button" class="cs-carrusel__punto" data-cs-ir="2" aria-label="Ir a Piscinas"></button>
+            <button type="button" class="cs-carrusel__punto" data-cs-ir="3" aria-label="Ir a Salvavidas"></button>
+            <button type="button" class="cs-carrusel__punto" data-cs-ir="4" aria-label="Ir a Mantenimiento locativo"></button>
+            <button type="button" class="cs-carrusel__punto" data-cs-ir="5" aria-label="Ir a Instalaciones"></button>
+          </div>
+          <div class="cs-carrusel__flechas">
+            <button type="button" class="cs-carrusel__btn cs-carrusel__btn--pausa" data-cs-pausa aria-label="Pausar carrusel" aria-pressed="false">
+              <svg class="cs-icono-pausa" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+              <svg class="cs-icono-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg>
+            </button>
+            <button type="button" class="cs-carrusel__btn" data-cs-prev aria-label="Servicio anterior">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            </button>
+            <button type="button" class="cs-carrusel__btn" data-cs-next aria-label="Servicio siguiente">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CIFRAS -->
+  <section class="cs-cifras cs-tema-verde" aria-label="Control S.A.S. en cifras">
+    <dl class="cs-cifras__grid">
+      <div class="cs-cifra"><dt>+8</dt><dd>Años de experiencia (desde 2018)</dd></div>
+      <div class="cs-cifra"><dt>12</dt><dd>Servicios de aseo y mantenimiento</dd></div>
+      <div class="cs-cifra"><dt>+30</dt><dd>Servicios con precio publicado</dd></div>
+      <div class="cs-cifra"><dt>4</dt><dd>Municipios del Meta con cobertura</dd></div>
+    </dl>
+  </section>
+
+  <!-- COBERTURA Y FICHA DE LA EMPRESA -->
+  <section class="cs-seccion cs-cobertura cs-tema-blanco" id="cobertura" aria-labelledby="cs-h2-cobertura">
+    <div class="cs-contenedor">
+      <div class="cs-encabezado-seccion">
+        <div class="cs-intro-seccion">
+          <span class="cs-eyebrow">Zonas de cobertura</span>
+          <h2 class="cs-titulo-seccion" id="cs-h2-cobertura">Aseo y mantenimiento en Villavicencio, Puerto López, Restrepo, Acacías y alrededores</h2>
+          <p>Desde nuestra sede en Villavicencio atendemos hogares, conjuntos residenciales, fincas, empresas y locales comerciales del Meta.</p>
+        </div>
+      </div>
+      <div class="cs-cobertura__grid">
+        <div class="cs-cobertura__info">
+          <h3>Control S.A.S. en pocas palabras</h3>
+          <p>Control S.A.S. es una empresa de aseo y mantenimiento con sede en Villavicencio (Meta, Colombia), fundada en 2018. Trabaja con dos líneas: <strong>Control Limpieza</strong> (aseo, jardinería, piscinas, salvavidas, mantenimiento locativo y venta de insumos de aseo) y <strong>Control Instalo</strong> (plomería, electricidad, instalaciones, cerrajería, vidriería, canaletas y todero).</p>
+          <dl class="cs-ficha">
+            <div><dt>Dirección</dt><dd>Calle 2A # 30-15, barrio La Coralina, Villavicencio, Meta</dd></div>
+            <div><dt>Teléfono</dt><dd><a href="tel:+573212275000">+57 321 227 5000</a> (llamadas y WhatsApp)</dd></div>
+            <div><dt>Correo</dt><dd><a href="mailto:control.limpiezasas@gmail.com">control.limpiezasas@gmail.com</a></dd></div>
+            <div><dt>Horario</dt><dd>Lunes a viernes de 7:00 a.&nbsp;m. a 4:00 p.&nbsp;m. · Sábados de 7:00 a 11:00 a.&nbsp;m.</dd></div>
+            <div><dt>Cobertura</dt><dd>Villavicencio, Puerto López, Restrepo, Acacías y municipios cercanos</dd></div>
+          </dl>
+          <div class="cs-cobertura__botones">
+            <a href="https://www.google.com/maps?cid=16161070705168370464" target="_blank" rel="noopener" class="cs-btn cs-btn--primario">Cómo llegar</a>
+            <a href="https://controlsas.com.co/contactanos/" class="cs-btn cs-btn--secundario">Contáctanos</a>
+          </div>
+        </div>
+        <div class="cs-cobertura__ciudades">
+          <div class="cs-ciudad">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.1 7-11.5A7 7 0 0 0 5 9.5C5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/></svg>Villavicencio</h3>
+            <p>Aseo de conjuntos residenciales, edificios, oficinas y hogares en toda la ciudad, junto con jardinería, piscinas, salvavidas, mantenimiento locativo, instalaciones y venta de insumos de aseo.</p>
+            <span class="cs-ciudad__etiqueta">Sede principal</span>
+          </div>
+          <div class="cs-ciudad">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.1 7-11.5A7 7 0 0 0 5 9.5C5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/></svg>Puerto López</h3>
+            <p>Aseo, guadaña y mantenimiento de piscinas para fincas, condominios campestres, hoteles y empresas, con jornadas completas o planes periódicos.</p>
+          </div>
+          <div class="cs-ciudad">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.1 7-11.5A7 7 0 0 0 5 9.5C5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/></svg>Restrepo</h3>
+            <p>Guadaña, poda de swinglea y cercas vivas, aseo y mantenimiento locativo para casas, fincas y conjuntos, muy cerca de Villavicencio.</p>
+          </div>
+          <div class="cs-ciudad">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.1 7-11.5A7 7 0 0 0 5 9.5C5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/></svg>Acacías</h3>
+            <p>Aseo por días, mantenimiento de zonas verdes y piscinas, plomería, electricidad e instalaciones para hogares, conjuntos y empresas.</p>
+          </div>
+          <div class="cs-ciudad cs-ciudad--ancha">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Otros municipios del Meta</h3>
+            <p>¿Estás en Cumaral, Guamal, Granada u otro municipio cercano? <a href="https://wa.me/573212275000?text=Hola%2C%20quiero%20saber%20si%20tienen%20cobertura%20en%20mi%20municipio" target="_blank" rel="noopener">Escríbenos por WhatsApp</a> y revisamos la cobertura para tu servicio.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BLOG -->
+  <section class="cs-seccion cs-blog cs-tema-verde" aria-labelledby="cs-h2-blog">
+    <div class="cs-contenedor">
+      <div class="cs-encabezado-seccion">
+        <div class="cs-intro-seccion">
+          <span class="cs-eyebrow">Blog</span>
+          <h2 class="cs-titulo-seccion" id="cs-h2-blog">Guías prácticas de aseo, jardinería e instalaciones</h2>
+          <p>Consejos escritos por nuestro equipo para el cuidado de hogares, oficinas y conjuntos en Villavicencio.</p>
+        </div>
+        <a href="https://controlsas.com.co/blog-index/" class="cs-btn cs-btn--secundario">Ver todas las guías</a>
+      </div>
+      <div class="cs-blog__grid">
+        <a href="https://controlsas.com.co/blog-articulo-limpieza-de-conjuntos/" class="cs-articulo">
+          <span class="cs-articulo__cat">Aseo</span>
+          <h3>Guía de limpieza profunda para conjuntos residenciales</h3>
+          <p>Qué incluye una jornada de aseo profundo en zonas comunes y cada cuánto programarla.</p>
+          <span class="cs-articulo__cta">Leer guía <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <a href="https://controlsas.com.co/blog-articulo-guadana-jardin/" class="cs-articulo">
+          <span class="cs-articulo__cat">Jardinería</span>
+          <h3>¿Cada cuánto se debe cortar el césped con guadaña?</h3>
+          <p>La frecuencia ideal según el clima de Villavicencio y el uso del espacio verde.</p>
+          <span class="cs-articulo__cta">Leer guía <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <a href="https://controlsas.com.co/blog-articulo-desinfectantes-industriales/" class="cs-articulo">
+          <span class="cs-articulo__cat">Insumos</span>
+          <h3>Cómo elegir el desinfectante industrial correcto</h3>
+          <p>Diferencias entre desinfectante multipropósito, bactericida y sanitizante.</p>
+          <span class="cs-articulo__cta">Leer guía <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <a href="https://controlsas.com.co/blog-articulo-soporte-tv/" class="cs-articulo">
+          <span class="cs-articulo__cat">Instalaciones</span>
+          <h3>5 errores comunes al instalar un soporte de TV</h3>
+          <p>Los errores que más comprometen la seguridad de una instalación en casa.</p>
+          <span class="cs-articulo__cta">Leer guía <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- PREGUNTAS FRECUENTES (el mismo texto va en el JSON-LD de abajo) -->
+  <section class="cs-seccion cs-faq cs-tema-blanco" id="preguntas-frecuentes" aria-labelledby="cs-h2-faq">
+    <div class="cs-contenedor">
+      <div class="cs-encabezado-seccion">
+        <div class="cs-intro-seccion">
+          <span class="cs-eyebrow">Preguntas frecuentes</span>
+          <h2 class="cs-titulo-seccion" id="cs-h2-faq">Preguntas frecuentes sobre aseo, mantenimiento e insumos en Villavicencio</h2>
+          <p>Respuestas directas sobre precios, cobertura y qué incluye cada servicio.</p>
+        </div>
+      </div>
+      <div class="cs-faq__lista">
+        <details class="cs-faq__item" open>
+          <summary>¿Qué servicios ofrece Control S.A.S. en Villavicencio?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>Control S.A.S. ofrece aseo por días y aseo profundo, jardinería y guadaña, mantenimiento de piscinas, salvavidas, mantenimiento locativo, plomería, electricidad, instalaciones, cerrajería, vidriería, limpieza de canaletas y servicio de todero, además de venta de insumos de aseo. Atiende hogares, empresas y conjuntos residenciales en Villavicencio, Puerto López, Restrepo y Acacías.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Cuánto cuesta un servicio de aseo en Villavicencio?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>En Control S.A.S. el aseo por días cuesta entre $130.000 y $182.000 según la duración: 4 horas (mañana o tarde), 6 horas u 8 horas. El precio incluye el personal capacitado; los insumos de limpieza los aporta el cliente o puedes <a href="https://controlsas.com.co/productos/">comprarlos con nosotros</a>. Se agenda con mínimo 24 horas de anticipación y se puede cancelar con el mismo plazo sin costo.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Qué incluye el servicio de aseo por días?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>Incluye limpieza y desinfección de pisos, baños y cocinas, limpieza de vidrios internos y externos accesibles, desempolvado y organización de muebles, y recolección de residuos con manejo básico de reciclaje. No incluye trabajos en alturas, manipulación de químicos especializados, cuidado de personas o mascotas, lavandería ni labores locativas como pintura o plomería, que se contratan con Control Instalo.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Cada cuánto se debe hacer un aseo profundo?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>En hogares se recomienda un aseo profundo cada uno o dos meses, además del aseo rutinario, según el número de personas, si hay niños o mascotas y la zona donde vivas. En las zonas comunes de un conjunto residencial conviene programarlo al menos cada 3 a 6 meses. El aseo profundo elimina sarro, grasa incrustada y suciedad acumulada.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Dónde comprar insumos de aseo en Villavicencio?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>En Control S.A.S. vendemos insumos de aseo de uso profesional para hogares, conjuntos, empresas e industria: desinfectante multipropósito, bactericida, limpiavidrios, limpiadores de pisos, detergentes, blanqueador, desengrasantes como Deterpon 90 Plus y F30, y pastillas de cloro Sanitabs para piscinas. Puedes comprarlos en la <a href="https://controlsas.com.co/productos/">tienda en línea</a> o pedirlos junto con tu servicio de aseo.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Cuánto cuesta el mantenimiento de una piscina?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>La visita de mantenimiento de piscina tiene un valor de referencia de $150.000 e incluye limpieza de fondo, paredes y superficie, revisión y limpieza del filtro y la bomba, dosificación de químicos (cloro, alguicida y reguladores de pH) y un reporte del estado de la piscina. Se contrata por visita o en planes semanales, quincenales o mensuales.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Ofrecen salvavidas para piscinas de conjuntos residenciales?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>Sí. Ofrecemos salvavidas (salvamento acuático) para piscinas de conjuntos residenciales, clubes y empresas, con turnos programados según el horario de uso de la piscina, incluidos fines de semana y festivos. Así el conjunto cumple las normas de seguridad en piscinas de uso colectivo (Ley 1209 de 2008).</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Cuánto cuesta una guadañada en Villavicencio?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>El servicio de guadaña y corte de césped tiene un precio de referencia desde $120.000. El valor final depende del área y del terreno: entre $300 y $500 por metro cuadrado en lotes de menos de 1.000 m², entre $150.000 y $200.000 por hectárea en áreas grandes, o entre $180.000 y $250.000 por jornada. Incluye la recolección del material vegetal en un punto definido y el emparejamiento de bordes.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Cada cuánto se debe cortar el césped o guadañar?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>Con el clima cálido y húmedo de Villavicencio, el césped debe cortarse cada 2 a 3 semanas en temporada de lluvias y cada 4 semanas en temporada seca. Contratar el servicio de forma periódica evita que la maleza se acumule y encarezca el siguiente corte; las cercas vivas de swinglea se podan cada 30 a 60 días.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Qué es el mantenimiento locativo y qué incluye?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>El mantenimiento locativo son los trabajos que conservan en buen estado una edificación: pintura de muros y techos, resanes, arreglo de pisos y adoquines, soldadura de puertas y barandas, lavado de tanques, limpieza de canaletas, plomería y electricidad básica. En Control S.A.S. lo hacemos como servicio puntual o con programación periódica para conjuntos y empresas.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Qué es un todero y cuánto cuesta?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>Un todero es un técnico que resuelve varias reparaciones en una sola visita: plomería básica, electricidad, pintura, cerrajería y arreglos locativos menores. El <a href="https://controlsas.com.co/servicios-de-todero-premium/">servicio de todero</a> de Control S.A.S. cuesta $160.000 por medio día y $240.000 por día completo; si necesitas un diagnóstico, la visita técnica con cotización cuesta $52.000.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Hacen mantenimiento en conjuntos residenciales?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>Sí. Coordinamos aseo de zonas comunes, jardinería, mantenimiento de piscinas, salvavidas y mantenimiento locativo para conjuntos residenciales, edificios y empresas, con un solo punto de contacto. Cada actividad queda registrada con fotos de evidencia e informes para la administración.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Prestan servicio en Puerto López, Restrepo y Acacías?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>Sí. Desde nuestra sede en Villavicencio atendemos Puerto López, Restrepo, Acacías y otros municipios cercanos del Meta. Para fincas o zonas rurales coordinamos la visita con anticipación según el servicio y la distancia.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Cómo agendo un servicio y cuál es el horario de atención?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>Puedes agendar en línea desde la <a href="https://controlsas.com.co/servicios/">página de servicios</a>, eligiendo el servicio, la fecha y el turno, o escribir por WhatsApp al +57 321 227 5000. Nuestro equipo asigna al operario o técnico adecuado y te confirma antes de la visita. El horario de atención es de lunes a viernes de 7:00 a.&nbsp;m. a 4:00 p.&nbsp;m. y los sábados de 7:00 a 11:00 a.&nbsp;m. Todo servicio se agenda con mínimo 24 horas de anticipación.</p>
+        </details>
+        <details class="cs-faq__item">
+          <summary>¿Cómo registro mi conjunto residencial o empresa como aliado?<span class="cs-faq__item__icono" aria-hidden="true">+</span></summary>
+          <p>En el <a href="https://controlsas.com.co/registro-conjunto/">registro para conjuntos o empresas</a> diligencias el nombre, el NIT, el teléfono y el correo, y subes el RUT y la cédula del representante legal (y la Cámara de Comercio, si aplica). Cuando aprobamos la solicitud, el conjunto puede acceder a crédito para pagar a fin de mes según el cupo asignado, descuentos y productos exclusivos, y ve su cupo y consumo en su cuenta.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA FINAL -->
+  <section class="cs-cta-final cs-tema-blanco" aria-labelledby="cs-h2-cta">
+    <div class="cs-cta-final__decor cs-cta-final__decor--1" aria-hidden="true"></div>
+    <div class="cs-cta-final__decor cs-cta-final__decor--2" aria-hidden="true"></div>
+    <div class="cs-cta-final__grid">
+      <img class="cs-cta-final__mascota" src="https://controlsas.com.co/wp-content/uploads/2026/08/controlito-salvavidas-768x960.png" width="768" height="960" loading="lazy" decoding="async" alt="Controlito Salvavidas, mascota del servicio de salvavidas de Control S.A.S.">
+      <div class="cs-cta-final__contenido">
+        <span class="cs-eyebrow">Hablemos</span>
+        <h2 id="cs-h2-cta">¿Necesitas aseo, mantenimiento o insumos en Villavicencio?</h2>
+        <p>Cuéntanos qué necesitas y coordinamos el servicio adecuado para tu hogar, empresa o conjunto, sin vueltas ni intermediarios.</p>
+        <div class="cs-cta-final__botones">
+          <a href="https://controlsas.com.co/servicios/" class="cs-btn cs-btn--primario">Solicitar servicio</a>
+          <a href="https://wa.me/573212275000" target="_blank" rel="noopener" class="cs-btn cs-btn--secundario">Hablar por WhatsApp</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": ["HomeAndConstructionBusiness", "Store"],
+      "@id": "https://controlsas.com.co/#negocio-local",
+      "name": "Control S.A.S.",
+      "alternateName": ["Control SAS", "Control Limpieza", "Control Instalo"],
+      "slogan": "Más que un servicio",
+      "description": "Empresa de aseo y mantenimiento en Villavicencio (Meta, Colombia), fundada en 2018. Presta servicios de aseo, jardinería, mantenimiento de piscinas, salvavidas, mantenimiento locativo e instalaciones para hogares, empresas y conjuntos residenciales, y vende insumos de aseo de uso profesional.",
+      "url": "https://controlsas.com.co/",
+      "logo": "https://controlsas.com.co/wp-content/uploads/2025/07/Mesa-de-trabajo-3@3x-1.png",
+      "image": [
+        "https://controlsas.com.co/wp-content/uploads/2025/07/Imagen-de-WhatsApp-2025-02-25-a-las-11.25.18_d0c2e183.jpg",
+        "https://controlsas.com.co/wp-content/uploads/2025/07/Imagen-de-WhatsApp-2025-02-25-a-las-11.20.55_e659f07c.webp",
+        "https://controlsas.com.co/wp-content/uploads/2024/10/Mantenimiento-de-piscinas.jpeg"
+      ],
+      "telephone": "+57 321 227 5000",
+      "email": "control.limpiezasas@gmail.com",
+      "foundingDate": "2018",
+      "priceRange": "$$",
+      "currenciesAccepted": "COP",
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "Calle 2A # 30-15, barrio La Coralina",
+        "addressLocality": "Villavicencio",
+        "addressRegion": "Meta",
+        "addressCountry": "CO"
+      },
+      "geo": { "@type": "GeoCoordinates", "latitude": 4.1179862, "longitude": -73.6265849 },
+      "hasMap": "https://www.google.com/maps?cid=16161070705168370464",
+      "openingHoursSpecification": [
+        { "@type": "OpeningHoursSpecification", "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "opens": "07:00", "closes": "16:00" },
+        { "@type": "OpeningHoursSpecification", "dayOfWeek": "Saturday", "opens": "07:00", "closes": "11:00" }
+      ],
+      "areaServed": [
+        { "@id": "https://controlsas.com.co/#villavicencio" },
+        { "@id": "https://controlsas.com.co/#puerto-lopez" },
+        { "@id": "https://controlsas.com.co/#restrepo" },
+        { "@id": "https://controlsas.com.co/#acacias" }
+      ],
+      "knowsAbout": ["Aseo de conjuntos residenciales", "Aseo de oficinas y hogares", "Jardinería y guadaña", "Mantenimiento de piscinas", "Salvamento acuático", "Mantenimiento locativo", "Plomería", "Electricidad", "Insumos de aseo"],
+      "sameAs": [
+        "https://www.facebook.com/p/Control-limpieza-100086427751407/",
+        "https://www.instagram.com/controllimpieza",
+        "https://www.tiktok.com/@controllimpieza",
+        "https://www.youtube.com/channel/UCWJK9qDq_1Ja626aYeC0tMA"
+      ],
+      "hasOfferCatalog": {
+        "@type": "OfferCatalog",
+        "name": "Servicios e insumos de Control S.A.S.",
+        "itemListElement": [
+          { "@type": "Offer", "itemOffered": { "@id": "https://controlsas.com.co/#servicio-aseo" } },
+          { "@type": "Offer", "itemOffered": { "@id": "https://controlsas.com.co/#servicio-jardineria" } },
+          { "@type": "Offer", "itemOffered": { "@id": "https://controlsas.com.co/#servicio-piscinas" } },
+          { "@type": "Offer", "itemOffered": { "@id": "https://controlsas.com.co/#servicio-salvavidas" } },
+          { "@type": "Offer", "itemOffered": { "@id": "https://controlsas.com.co/#servicio-locativo" } },
+          { "@type": "Offer", "itemOffered": { "@id": "https://controlsas.com.co/#servicio-instalaciones" } },
+          { "@type": "Offer", "itemOffered": { "@id": "https://controlsas.com.co/#venta-insumos" } }
+        ]
+      }
+    },
+    { "@type": "City", "@id": "https://controlsas.com.co/#villavicencio", "name": "Villavicencio", "containedInPlace": { "@type": "State", "name": "Meta" } },
+    { "@type": "City", "@id": "https://controlsas.com.co/#puerto-lopez", "name": "Puerto López", "containedInPlace": { "@type": "State", "name": "Meta" } },
+    { "@type": "City", "@id": "https://controlsas.com.co/#restrepo", "name": "Restrepo", "containedInPlace": { "@type": "State", "name": "Meta" } },
+    { "@type": "City", "@id": "https://controlsas.com.co/#acacias", "name": "Acacías", "containedInPlace": { "@type": "State", "name": "Meta" } },
+    {
+      "@type": "Service",
+      "@id": "https://controlsas.com.co/#servicio-aseo",
+      "name": "Servicio de aseo en Villavicencio",
+      "serviceType": "Aseo y limpieza",
+      "description": "Aseo por días u horas y aseo profundo para conjuntos residenciales, empresas y hogares, con jornadas de 4, 6 u 8 horas.",
+      "url": "https://controlsas.com.co/servicios-de-aseo/",
+      "provider": { "@id": "https://controlsas.com.co/#negocio-local" },
+      "areaServed": [{ "@id": "https://controlsas.com.co/#villavicencio" }, { "@id": "https://controlsas.com.co/#puerto-lopez" }, { "@id": "https://controlsas.com.co/#restrepo" }, { "@id": "https://controlsas.com.co/#acacias" }],
+      "offers": { "@type": "AggregateOffer", "priceCurrency": "COP", "lowPrice": "130000", "highPrice": "182000" }
+    },
+    {
+      "@type": "Service",
+      "@id": "https://controlsas.com.co/#servicio-jardineria",
+      "name": "Jardinería, guadaña y poda de cercas vivas",
+      "serviceType": "Jardinería",
+      "description": "Corte de césped y maleza con guadaña, poda de swinglea y mantenimiento periódico de zonas verdes.",
+      "url": "https://controlsas.com.co/servicios-de-jardineria/",
+      "provider": { "@id": "https://controlsas.com.co/#negocio-local" },
+      "areaServed": [{ "@id": "https://controlsas.com.co/#villavicencio" }, { "@id": "https://controlsas.com.co/#restrepo" }, { "@id": "https://controlsas.com.co/#puerto-lopez" }, { "@id": "https://controlsas.com.co/#acacias" }],
+      "offers": { "@type": "Offer", "priceCurrency": "COP", "price": "120000" }
+    },
+    {
+      "@type": "Service",
+      "@id": "https://controlsas.com.co/#servicio-piscinas",
+      "name": "Mantenimiento de piscinas",
+      "serviceType": "Mantenimiento de piscinas",
+      "description": "Limpieza de fondo, paredes y superficie, revisión de filtro y bomba y balance químico del agua (cloro, pH y alguicida).",
+      "url": "https://controlsas.com.co/servicios-de-piscina/",
+      "provider": { "@id": "https://controlsas.com.co/#negocio-local" },
+      "areaServed": [{ "@id": "https://controlsas.com.co/#villavicencio" }, { "@id": "https://controlsas.com.co/#puerto-lopez" }, { "@id": "https://controlsas.com.co/#restrepo" }, { "@id": "https://controlsas.com.co/#acacias" }],
+      "offers": { "@type": "Offer", "priceCurrency": "COP", "price": "150000" }
+    },
+    {
+      "@type": "Service",
+      "@id": "https://controlsas.com.co/#servicio-salvavidas",
+      "name": "Salvavidas para piscinas",
+      "serviceType": "Salvamento acuático",
+      "description": "Salvavidas para piscinas de conjuntos residenciales, clubes y empresas, con turnos en fines de semana y festivos.",
+      "url": "https://controlsas.com.co/control-limpieza/",
+      "provider": { "@id": "https://controlsas.com.co/#negocio-local" },
+      "areaServed": [{ "@id": "https://controlsas.com.co/#villavicencio" }, { "@id": "https://controlsas.com.co/#puerto-lopez" }, { "@id": "https://controlsas.com.co/#restrepo" }, { "@id": "https://controlsas.com.co/#acacias" }]
+    },
+    {
+      "@type": "Service",
+      "@id": "https://controlsas.com.co/#servicio-locativo",
+      "name": "Mantenimiento locativo",
+      "serviceType": "Mantenimiento locativo",
+      "description": "Pintura, resanes, arreglo de adoquines, soldadura, lavado de tanques, limpieza de canaletas y trabajos en altura para conjuntos y empresas.",
+      "url": "https://controlsas.com.co/control-instalo/",
+      "provider": { "@id": "https://controlsas.com.co/#negocio-local" },
+      "areaServed": [{ "@id": "https://controlsas.com.co/#villavicencio" }, { "@id": "https://controlsas.com.co/#puerto-lopez" }, { "@id": "https://controlsas.com.co/#restrepo" }, { "@id": "https://controlsas.com.co/#acacias" }]
+    },
+    {
+      "@type": "Service",
+      "@id": "https://controlsas.com.co/#servicio-instalaciones",
+      "name": "Instalaciones, plomería y electricidad a domicilio",
+      "serviceType": "Instalaciones y reparaciones",
+      "description": "Instalación de soportes de TV, cortinas, toldos, lámparas, ventiladores, electrodomésticos, sanitarios y grifería; armado de muebles y cerrajería.",
+      "url": "https://controlsas.com.co/servicios-de-instalaciones/",
+      "provider": { "@id": "https://controlsas.com.co/#negocio-local" },
+      "areaServed": [{ "@id": "https://controlsas.com.co/#villavicencio" }, { "@id": "https://controlsas.com.co/#puerto-lopez" }, { "@id": "https://controlsas.com.co/#restrepo" }, { "@id": "https://controlsas.com.co/#acacias" }]
+    },
+    {
+      "@type": "Service",
+      "@id": "https://controlsas.com.co/#venta-insumos",
+      "name": "Venta de insumos de aseo en Villavicencio",
+      "serviceType": "Venta de insumos de aseo",
+      "description": "Desinfectantes, bactericidas, detergentes, desengrasantes industriales, limpiadores de pisos y químicos para piscina de uso profesional.",
+      "url": "https://controlsas.com.co/productos/",
+      "provider": { "@id": "https://controlsas.com.co/#negocio-local" },
+      "areaServed": [{ "@id": "https://controlsas.com.co/#villavicencio" }, { "@id": "https://controlsas.com.co/#puerto-lopez" }, { "@id": "https://controlsas.com.co/#restrepo" }, { "@id": "https://controlsas.com.co/#acacias" }]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://controlsas.com.co/#preguntas-frecuentes",
+      "mainEntity": [
+        { "@type": "Question", "name": "¿Qué servicios ofrece Control S.A.S. en Villavicencio?", "acceptedAnswer": { "@type": "Answer", "text": "Control S.A.S. ofrece aseo por días y aseo profundo, jardinería y guadaña, mantenimiento de piscinas, salvavidas, mantenimiento locativo, plomería, electricidad, instalaciones, cerrajería, vidriería, limpieza de canaletas y servicio de todero, además de venta de insumos de aseo. Atiende hogares, empresas y conjuntos residenciales en Villavicencio, Puerto López, Restrepo y Acacías." } },
+        { "@type": "Question", "name": "¿Cuánto cuesta un servicio de aseo en Villavicencio?", "acceptedAnswer": { "@type": "Answer", "text": "En Control S.A.S. el aseo por días cuesta entre $130.000 y $182.000 según la duración: 4 horas (mañana o tarde), 6 horas u 8 horas. El precio incluye el personal capacitado; los insumos de limpieza los aporta el cliente o puedes comprarlos con nosotros. Se agenda con mínimo 24 horas de anticipación y se puede cancelar con el mismo plazo sin costo." } },
+        { "@type": "Question", "name": "¿Qué incluye el servicio de aseo por días?", "acceptedAnswer": { "@type": "Answer", "text": "Incluye limpieza y desinfección de pisos, baños y cocinas, limpieza de vidrios internos y externos accesibles, desempolvado y organización de muebles, y recolección de residuos con manejo básico de reciclaje. No incluye trabajos en alturas, manipulación de químicos especializados, cuidado de personas o mascotas, lavandería ni labores locativas como pintura o plomería, que se contratan con Control Instalo." } },
+        { "@type": "Question", "name": "¿Cada cuánto se debe hacer un aseo profundo?", "acceptedAnswer": { "@type": "Answer", "text": "En hogares se recomienda un aseo profundo cada uno o dos meses, además del aseo rutinario, según el número de personas, si hay niños o mascotas y la zona donde vivas. En las zonas comunes de un conjunto residencial conviene programarlo al menos cada 3 a 6 meses. El aseo profundo elimina sarro, grasa incrustada y suciedad acumulada." } },
+        { "@type": "Question", "name": "¿Dónde comprar insumos de aseo en Villavicencio?", "acceptedAnswer": { "@type": "Answer", "text": "En Control S.A.S. vendemos insumos de aseo de uso profesional para hogares, conjuntos, empresas e industria: desinfectante multipropósito, bactericida, limpiavidrios, limpiadores de pisos, detergentes, blanqueador, desengrasantes como Deterpon 90 Plus y F30, y pastillas de cloro Sanitabs para piscinas. Puedes comprarlos en la tienda en línea o pedirlos junto con tu servicio de aseo." } },
+        { "@type": "Question", "name": "¿Cuánto cuesta el mantenimiento de una piscina?", "acceptedAnswer": { "@type": "Answer", "text": "La visita de mantenimiento de piscina tiene un valor de referencia de $150.000 e incluye limpieza de fondo, paredes y superficie, revisión y limpieza del filtro y la bomba, dosificación de químicos (cloro, alguicida y reguladores de pH) y un reporte del estado de la piscina. Se contrata por visita o en planes semanales, quincenales o mensuales." } },
+        { "@type": "Question", "name": "¿Ofrecen salvavidas para piscinas de conjuntos residenciales?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Ofrecemos salvavidas (salvamento acuático) para piscinas de conjuntos residenciales, clubes y empresas, con turnos programados según el horario de uso de la piscina, incluidos fines de semana y festivos. Así el conjunto cumple las normas de seguridad en piscinas de uso colectivo (Ley 1209 de 2008)." } },
+        { "@type": "Question", "name": "¿Cuánto cuesta una guadañada en Villavicencio?", "acceptedAnswer": { "@type": "Answer", "text": "El servicio de guadaña y corte de césped tiene un precio de referencia desde $120.000. El valor final depende del área y del terreno: entre $300 y $500 por metro cuadrado en lotes de menos de 1.000 m², entre $150.000 y $200.000 por hectárea en áreas grandes, o entre $180.000 y $250.000 por jornada. Incluye la recolección del material vegetal en un punto definido y el emparejamiento de bordes." } },
+        { "@type": "Question", "name": "¿Cada cuánto se debe cortar el césped o guadañar?", "acceptedAnswer": { "@type": "Answer", "text": "Con el clima cálido y húmedo de Villavicencio, el césped debe cortarse cada 2 a 3 semanas en temporada de lluvias y cada 4 semanas en temporada seca. Contratar el servicio de forma periódica evita que la maleza se acumule y encarezca el siguiente corte; las cercas vivas de swinglea se podan cada 30 a 60 días." } },
+        { "@type": "Question", "name": "¿Qué es el mantenimiento locativo y qué incluye?", "acceptedAnswer": { "@type": "Answer", "text": "El mantenimiento locativo son los trabajos que conservan en buen estado una edificación: pintura de muros y techos, resanes, arreglo de pisos y adoquines, soldadura de puertas y barandas, lavado de tanques, limpieza de canaletas, plomería y electricidad básica. En Control S.A.S. lo hacemos como servicio puntual o con programación periódica para conjuntos y empresas." } },
+        { "@type": "Question", "name": "¿Qué es un todero y cuánto cuesta?", "acceptedAnswer": { "@type": "Answer", "text": "Un todero es un técnico que resuelve varias reparaciones en una sola visita: plomería básica, electricidad, pintura, cerrajería y arreglos locativos menores. El servicio de todero de Control S.A.S. cuesta $160.000 por medio día y $240.000 por día completo; si necesitas un diagnóstico, la visita técnica con cotización cuesta $52.000." } },
+        { "@type": "Question", "name": "¿Hacen mantenimiento en conjuntos residenciales?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Coordinamos aseo de zonas comunes, jardinería, mantenimiento de piscinas, salvavidas y mantenimiento locativo para conjuntos residenciales, edificios y empresas, con un solo punto de contacto. Cada actividad queda registrada con fotos de evidencia e informes para la administración." } },
+        { "@type": "Question", "name": "¿Prestan servicio en Puerto López, Restrepo y Acacías?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Desde nuestra sede en Villavicencio atendemos Puerto López, Restrepo, Acacías y otros municipios cercanos del Meta. Para fincas o zonas rurales coordinamos la visita con anticipación según el servicio y la distancia." } },
+        { "@type": "Question", "name": "¿Cómo agendo un servicio y cuál es el horario de atención?", "acceptedAnswer": { "@type": "Answer", "text": "Puedes agendar en línea desde la página de servicios, eligiendo el servicio, la fecha y el turno, o escribir por WhatsApp al +57 321 227 5000. Nuestro equipo asigna al operario o técnico adecuado y te confirma antes de la visita. El horario de atención es de lunes a viernes de 7:00 a. m. a 4:00 p. m. y los sábados de 7:00 a 11:00 a. m. Todo servicio se agenda con mínimo 24 horas de anticipación." } },
+        { "@type": "Question", "name": "¿Cómo registro mi conjunto residencial o empresa como aliado?", "acceptedAnswer": { "@type": "Answer", "text": "En el registro para conjuntos o empresas diligencias el nombre, el NIT, el teléfono y el correo, y subes el RUT y la cédula del representante legal (y la Cámara de Comercio, si aplica). Cuando aprobamos la solicitud, el conjunto puede acceder a crédito para pagar a fin de mes según el cupo asignado, descuentos y productos exclusivos, y ve su cupo y consumo en su cuenta." } }
+      ]
+    }
+  ]
+}
+</script>
+
+<script data-no-optimize="1" data-no-defer="1" data-no-minify="1">
+(function () {
+  function iniciar(root) {
+    if (root.getAttribute('data-cs-listo')) return;
+    root.setAttribute('data-cs-listo', '1');
+    var vp = root.querySelector('.cs-carrusel__viewport');
+    var slides = Array.prototype.slice.call(root.querySelectorAll('.cs-slide'));
+    var botones = Array.prototype.slice.call(root.querySelectorAll('[data-cs-ir]'));
+    var prev = root.querySelector('[data-cs-prev]');
+    var next = root.querySelector('[data-cs-next]');
+    var pausa = root.querySelector('[data-cs-pausa]');
+    if (!vp || !slides.length) return;
+    var reducido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var INTERVALO = 6500;
+    var actual = 0, timer = null, detenido = reducido, encima = false, visible = false, esperaScroll = null;
+
+    function marcar(n) {
+      actual = n;
+      botones.forEach(function (b) { b.setAttribute('aria-current', String(Number(b.getAttribute('data-cs-ir')) === n)); });
+    }
+    function ir(n) {
+      n = (n + slides.length) % slides.length;
+      vp.scrollTo({ left: slides[n].offsetLeft, behavior: reducido ? 'auto' : 'smooth' });
+      marcar(n);
+    }
+    function programar() {
+      clearInterval(timer);
+      timer = null;
+      if (!detenido && !encima && visible) timer = setInterval(function () { ir(actual + 1); }, INTERVALO);
+    }
+    function pintarPausa() {
+      if (!pausa) return;
+      pausa.setAttribute('aria-pressed', String(detenido));
+      pausa.setAttribute('aria-label', detenido ? 'Reanudar carrusel' : 'Pausar carrusel');
+      pausa.classList.toggle('is-pausado', detenido);
+    }
+
+    botones.forEach(function (b) {
+      b.addEventListener('click', function () { ir(Number(b.getAttribute('data-cs-ir'))); programar(); });
+    });
+    if (prev) prev.addEventListener('click', function () { ir(actual - 1); programar(); });
+    if (next) next.addEventListener('click', function () { ir(actual + 1); programar(); });
+    if (pausa) pausa.addEventListener('click', function () { detenido = !detenido; pintarPausa(); programar(); });
+
+    vp.addEventListener('scroll', function () {
+      clearTimeout(esperaScroll);
+      esperaScroll = setTimeout(function () {
+        var paso = slides.length > 1 ? slides[1].offsetLeft - slides[0].offsetLeft : vp.clientWidth;
+        var n = Math.round(vp.scrollLeft / (paso || 1));
+        n = Math.max(0, Math.min(slides.length - 1, n));
+        if (n !== actual) marcar(n);
+      }, 90);
+    }, { passive: true });
+    vp.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight') { e.preventDefault(); ir(actual + 1); programar(); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); ir(actual - 1); programar(); }
+    });
+    vp.addEventListener('touchstart', function () { detenido = true; pintarPausa(); programar(); }, { passive: true });
+    root.addEventListener('mouseenter', function () { encima = true; programar(); });
+    root.addEventListener('mouseleave', function () { encima = false; programar(); });
+    root.addEventListener('focusin', function () { encima = true; programar(); });
+    root.addEventListener('focusout', function (e) { if (!root.contains(e.relatedTarget)) { encima = false; programar(); } });
+    window.addEventListener('resize', function () { vp.scrollTo({ left: slides[actual].offsetLeft, behavior: 'auto' }); });
+
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entradas) { visible = entradas[0].isIntersecting; programar(); }, { threshold: 0.35 }).observe(root);
+    } else {
+      visible = true;
+    }
+    marcar(0);
+    pintarPausa();
+    programar();
+  }
+  function iniciarTodos() {
+    var raices = document.querySelectorAll('[data-cs-carrusel]');
+    for (var i = 0; i < raices.length; i++) iniciar(raices[i]);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarTodos);
+  else iniciarTodos();
+  window.addEventListener('elementor/frontend/init', iniciarTodos);
+})();
+</script>

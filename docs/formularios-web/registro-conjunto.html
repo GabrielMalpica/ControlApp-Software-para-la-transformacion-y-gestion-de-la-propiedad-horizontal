@@ -1,0 +1,661 @@
+<!-- Control S.A.S. — "Registro de conjuntos" (¿Quieres ser aliado?).
+     Se pega tal cual en un widget HTML de Elementor, en local y en producción.
+     Lo que cambia por visita (nonce, sesión, estado de la solicitud, documentos)
+     lo pide al plugin "Control SAS – Conjuntos + Crédito Mensual" por
+     admin-ajax.php; ver docs/formularios-web/README.md. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* 1. TOKENS (los mismos de la landing de inicio) ------------------------- */
+.csf{
+  --csf-verde:#00975A; --csf-verde-oscuro:#04231A; --csf-verde-tinte:#E3F5EA; --csf-ambar:#FDCD2B;
+  --csf-blanco:#FFFFFF; --csf-texto:#0B2A1E; --csf-texto-suave:#3F5850;
+  --csf-linea:#D8E8E0; --csf-linea-oscura:#2FA876; --csf-campo:#C9DCD2;
+  --csf-error:#B42318; --csf-error-tinte:#FEF3F2; --csf-error-linea:#FECDCA;
+  --csf-display:'Baloo 2', system-ui, sans-serif; --csf-body:'Plus Jakarta Sans', system-ui, sans-serif;
+  --csf-gutter:clamp(16px, 4vw, 48px);
+  font-family:var(--csf-body); color:var(--csf-texto); background:var(--csf-blanco);
+  -webkit-font-smoothing:antialiased; width:100%; line-height:1.5;
+}
+.csf, .csf *, .csf *::before, .csf *::after{ box-sizing:border-box; }
+.csf h1, .csf h2, .csf h3, .csf p, .csf ul, .csf fieldset, .csf legend{ margin:0; }
+.csf ul{ padding:0; list-style:none; }
+.csf img{ max-width:100%; display:block; }
+.csf a{ color:inherit; }
+.csf [hidden]{ display:none !important; }
+.csf .csf-oculto{ position:absolute !important; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+
+/* ANCHO COMPLETO: igual que la landing, solo en la página que tiene .csf. */
+.e-con:has(.csf){ --padding-top:0px !important; --padding-right:0px !important; --padding-bottom:0px !important; --padding-left:0px !important; --gap:0px !important; --row-gap:0px !important; --column-gap:0px !important; padding:0 !important; }
+.e-con:has(.csf) > .e-con-inner{ max-width:none !important; width:100% !important; padding:0 !important; gap:0 !important; }
+.elementor-widget:has(.csf){ width:100% !important; max-width:100% !important; margin:0 !important; }
+.ct-container-full:has(.csf){ padding-top:0 !important; padding-bottom:0 !important; }
+article:has(.csf){ max-width:none !important; width:100% !important; margin-left:0 !important; margin-right:0 !important; padding-left:0 !important; padding-right:0 !important; }
+.entry-content:has(.csf), .elementor:has(.csf){ max-width:none !important; width:100% !important; }
+article:has(.csf) > :has(> .entry-header){ display:none !important; }
+
+/* 2. HERO ------------------------------------------------------------------ */
+.csf .csf-hero{ background:var(--csf-verde); color:var(--csf-blanco); padding:56px var(--csf-gutter) 128px; overflow:hidden; }
+.csf .csf-hero__grid{ max-width:1180px; margin:0 auto; display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); gap:32px; align-items:center; }
+.csf .csf-eyebrow{ display:inline-flex; align-items:center; gap:8px; font-weight:700; font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--csf-verde); background:var(--csf-blanco); padding:8px 16px 8px 12px; border-radius:999px; }
+.csf .csf-eyebrow svg{ width:18px; height:18px; }
+.csf .csf-hero__titulo{ font-family:var(--csf-display); font-weight:800; font-size:clamp(34px, 4.4vw, 54px); line-height:1.12; letter-spacing:-.015em; color:var(--csf-blanco); margin-top:18px; }
+.csf .csf-hero__titulo em{ font-style:normal; position:relative; white-space:nowrap; z-index:1; }
+.csf .csf-hero__titulo em::after{ content:""; position:absolute; left:-4px; right:-4px; bottom:.08em; height:.16em; background:var(--csf-ambar); border-radius:3px; z-index:-1; }
+.csf .csf-hero__texto{ margin-top:18px; font-size:18px; line-height:1.6; max-width:560px; color:var(--csf-blanco); }
+.csf .csf-pasos{ display:flex; flex-wrap:wrap; gap:10px; margin-top:28px; }
+.csf .csf-paso{ display:flex; align-items:center; gap:10px; background:rgba(255,255,255,.12); border:1px solid var(--csf-linea-oscura); border-radius:999px; padding:7px 16px 7px 7px; font-weight:600; font-size:14.5px; }
+.csf .csf-paso b{ flex:none; width:28px; height:28px; border-radius:50%; background:var(--csf-ambar); color:var(--csf-verde-oscuro); display:flex; align-items:center; justify-content:center; font-family:var(--csf-display); font-size:15px; line-height:1; }
+.csf .csf-hero__visual{ position:relative; min-height:400px; display:flex; align-items:flex-end; justify-content:center; }
+.csf .csf-hero__blob{ position:absolute; inset:6% 8% 0; background:var(--csf-blanco); border-radius:48% 52% 54% 46% / 46% 42% 58% 54%; animation:csf-blob 14s ease-in-out infinite alternate; }
+.csf .csf-hero__anillo{ position:absolute; inset:0 2% -4%; border:2px dashed var(--csf-linea-oscura); border-radius:50%; }
+.csf .csf-hero__mascota{ position:relative; z-index:2; width:min(66%, 300px); height:auto; animation:csf-flotar 5s ease-in-out infinite; }
+.csf .csf-chip{ position:absolute; z-index:3; display:flex; align-items:center; gap:8px; background:var(--csf-blanco); border-radius:999px; padding:8px 14px 8px 8px; font-weight:700; font-size:13px; color:var(--csf-verde-oscuro); box-shadow:0 12px 26px -16px rgba(4,35,26,.55); animation:csf-chip 6s ease-in-out infinite; }
+.csf .csf-chip span{ width:26px; height:26px; border-radius:50%; background:var(--csf-verde-tinte); color:var(--csf-verde); display:flex; align-items:center; justify-content:center; }
+.csf .csf-chip svg{ width:14px; height:14px; }
+.csf .csf-chip--1{ top:8%; left:0; }
+.csf .csf-chip--2{ top:42%; right:-2%; animation-delay:1.2s; }
+.csf .csf-chip--2 span{ background:var(--csf-ambar); color:var(--csf-verde-oscuro); }
+.csf .csf-chip--3{ bottom:12%; left:2%; animation-delay:2.4s; }
+@keyframes csf-blob{ 0%{ border-radius:48% 52% 54% 46% / 46% 42% 58% 54%; } 100%{ border-radius:54% 46% 46% 54% / 54% 58% 42% 46%; } }
+@keyframes csf-flotar{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-12px); } }
+@keyframes csf-chip{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-7px); } }
+
+/* 3. CUERPO: formulario + lateral ----------------------------------------- */
+.csf .csf-cuerpo{ position:relative; padding:0 var(--csf-gutter) 96px; margin-top:-80px; }
+.csf .csf-cuerpo__grid{ max-width:1180px; margin:0 auto; display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:28px; align-items:start; }
+.csf .csf-tarjeta{ background:var(--csf-blanco); border:1px solid var(--csf-linea); border-radius:32px; padding:clamp(22px, 4vw, 44px); box-shadow:0 34px 70px -46px rgba(4,35,26,.55); }
+.csf .csf-lateral{ display:flex; flex-direction:column; gap:16px; position:sticky; top:24px; }
+.csf .csf-caja{ background:var(--csf-blanco); border:1px solid var(--csf-linea); border-radius:24px; padding:24px; }
+.csf .csf-caja--tinte{ background:var(--csf-verde-tinte); }
+.csf .csf-caja h2{ font-family:var(--csf-display); font-weight:700; font-size:21px; line-height:1.2; color:var(--csf-texto); }
+.csf .csf-caja p{ margin-top:8px; font-size:14.5px; line-height:1.55; color:var(--csf-texto-suave); }
+.csf .csf-lista{ margin-top:14px; display:grid; gap:10px; }
+.csf .csf-lista li{ display:flex; gap:10px; align-items:flex-start; font-size:14.5px; line-height:1.45; color:var(--csf-texto); }
+.csf .csf-lista li::before{ content:""; flex:none; width:20px; height:20px; margin-top:1px; border-radius:50%; background:var(--csf-verde) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/12px no-repeat; }
+.csf .csf-caja .csf-btn{ margin-top:16px; width:100%; }
+
+/* Secciones del formulario */
+.csf .csf-intro h2{ font-family:var(--csf-display); font-weight:800; font-size:clamp(26px, 3vw, 34px); line-height:1.15; color:var(--csf-texto); }
+.csf .csf-intro p{ margin-top:8px; color:var(--csf-texto-suave); font-size:15.5px; }
+.csf .csf-seccion{ border:0; padding:0; margin:30px 0 0; min-width:0; }
+.csf .csf-seccion + .csf-seccion{ padding-top:30px; border-top:1px solid var(--csf-linea); }
+.csf .csf-seccion__titulo{ float:left; width:100%; display:flex; align-items:center; gap:12px; padding:0; font-family:var(--csf-display); font-weight:700; font-size:23px; line-height:1.2; color:var(--csf-texto); margin-bottom:6px; }
+/* El legend flotado deja de partir la línea de arriba del fieldset. */
+.csf .csf-seccion__titulo + *{ clear:both; }
+.csf .csf-seccion__titulo + .csf-campos{ padding-top:12px; }
+.csf .csf-seccion__num{ flex:none; width:36px; height:36px; border-radius:12px; background:var(--csf-verde-tinte); color:var(--csf-verde); display:flex; align-items:center; justify-content:center; font-size:17px; }
+.csf .csf-seccion__ayuda{ margin:0 0 0 48px; color:var(--csf-texto-suave); font-size:14.5px; line-height:1.5; }
+.csf .csf-campos{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px; margin-top:20px; }
+.csf .csf-campo--ancho{ grid-column:1 / -1; }
+.csf .csf-campo > label{ display:block; margin:0 0 7px; font-weight:700; font-size:14.5px; color:var(--csf-texto); }
+.csf .csf-campo small{ display:block; margin-top:6px; color:var(--csf-texto-suave); font-size:13px; line-height:1.4; }
+.csf .csf-opcional{ font-weight:500; color:var(--csf-texto-suave); }
+.csf input[type=text], .csf input[type=email], .csf input[type=tel], .csf input[type=date], .csf input[type=password], .csf select{
+  display:block; width:100%; height:52px; min-height:52px; margin:0; padding:0 16px;
+  border:1.5px solid var(--csf-campo); border-radius:14px; background-color:var(--csf-blanco);
+  color:var(--csf-texto); font-family:var(--csf-body); font-size:16px; font-weight:500; line-height:1.2;
+  box-shadow:none; transition:border-color .15s ease, box-shadow .15s ease;
+}
+.csf select{ padding-right:44px; cursor:pointer; }
+.csf input:focus, .csf select:focus{ outline:none; border-color:var(--csf-verde); box-shadow:0 0 0 4px var(--csf-verde-tinte); }
+.csf input:user-invalid, .csf select:user-invalid{ border-color:var(--csf-error); }
+.csf input::placeholder{ color:#7F988F; opacity:1; }
+.csf .csf-error-campo{ display:block; margin-top:8px; color:var(--csf-error); font-size:13.5px; font-weight:600; }
+
+/* Habilidades y zonas: chips seleccionables */
+.csf .csf-opciones{ display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+.csf .csf-opcion{ position:relative; display:inline-flex; cursor:pointer; margin:0; }
+.csf .csf-opcion input{ position:absolute; opacity:0; width:1px; height:1px; margin:0; padding:0; border:0; pointer-events:none; }
+.csf .csf-opcion span{ display:inline-flex; align-items:center; gap:9px; padding:11px 18px 11px 13px; border:1.5px solid var(--csf-campo); border-radius:999px; background:var(--csf-blanco); font-weight:600; font-size:15px; line-height:1.2; color:var(--csf-texto); transition:background .15s ease, border-color .15s ease, color .15s ease; }
+.csf .csf-opcion span::before{ content:""; flex:none; width:20px; height:20px; border-radius:50%; border:2px solid var(--csf-campo); background:var(--csf-blanco) center/12px no-repeat; }
+.csf .csf-opcion:hover span{ border-color:var(--csf-verde); }
+.csf .csf-opcion input:checked + span{ background:var(--csf-verde); border-color:var(--csf-verde); color:var(--csf-blanco); }
+.csf .csf-opcion input:checked + span::before{ border-color:var(--csf-blanco); background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300975A' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
+.csf .csf-opcion input:focus-visible + span{ box-shadow:0 0 0 4px var(--csf-verde-tinte); }
+
+/* Archivos: zonas para tocar y elegir */
+.csf .csf-archivos{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px; margin-top:20px; }
+.csf .csf-archivo{ position:relative; display:flex; align-items:center; gap:14px; min-height:84px; padding:16px 16px 16px 14px; border:1.5px dashed var(--csf-linea-oscura); border-radius:18px; background:#F5FBF8; cursor:pointer; transition:background .15s ease, border-color .15s ease; }
+.csf .csf-archivo:hover{ border-color:var(--csf-verde); background:var(--csf-verde-tinte); }
+.csf .csf-archivo:focus-within{ box-shadow:0 0 0 4px var(--csf-verde-tinte); }
+.csf .csf-archivo input{ position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; opacity:0; cursor:pointer; z-index:2; }
+.csf .csf-archivo__icono{ flex:none; width:46px; height:46px; border-radius:14px; background:var(--csf-blanco); border:1px solid var(--csf-linea); color:var(--csf-verde); display:flex; align-items:center; justify-content:center; }
+.csf .csf-archivo__icono svg{ width:22px; height:22px; }
+.csf .csf-archivo__texto{ min-width:0; padding-right:64px; }
+.csf .csf-archivo__titulo{ display:block; font-weight:700; font-size:15px; line-height:1.3; color:var(--csf-texto); }
+.csf .csf-archivo__estado{ display:block; margin-top:2px; font-size:13px; color:var(--csf-texto-suave); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.csf .csf-archivo__marca{ position:absolute; top:10px; right:12px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--csf-texto-suave); }
+.csf .csf-archivo--obligatorio .csf-archivo__marca{ color:var(--csf-verde); }
+.csf .csf-archivo.is-listo{ border-style:solid; border-color:var(--csf-verde); background:var(--csf-verde-tinte); }
+.csf .csf-archivo.is-listo .csf-archivo__icono{ background:var(--csf-verde); border-color:var(--csf-verde); color:var(--csf-blanco); }
+.csf .csf-archivo.is-listo .csf-archivo__estado{ color:var(--csf-verde-oscuro); font-weight:600; }
+.csf .csf-archivo.is-error{ border-style:solid; border-color:var(--csf-error); background:var(--csf-error-tinte); }
+.csf .csf-archivo.is-error .csf-archivo__estado{ color:var(--csf-error); font-weight:600; white-space:normal; }
+
+/* Autorización */
+.csf .csf-consentimiento{ display:flex; gap:12px; align-items:flex-start; margin-top:18px; padding:16px 18px; border-radius:16px; background:var(--csf-verde-tinte); font-size:14.5px; line-height:1.5; color:var(--csf-texto); cursor:pointer; }
+.csf .csf-consentimiento input{ -webkit-appearance:checkbox; appearance:auto; flex:none; position:static; top:auto; width:20px; height:20px; min-width:20px; margin:1px 0 0; accent-color:var(--csf-verde); cursor:pointer; }
+.csf .csf-consentimiento a{ color:var(--csf-verde); font-weight:700; text-decoration:underline; }
+
+/* Botones */
+.csf .csf-btn{ display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:0; margin:0; font-family:var(--csf-body); font-weight:700; font-size:16px; line-height:1.2; letter-spacing:normal; text-transform:none; text-decoration:none; padding:16px 30px; border-radius:999px; border:2px solid transparent; box-shadow:none; cursor:pointer; transition:transform .18s ease, background .18s ease, color .18s ease, border-color .18s ease; }
+.csf .csf-btn svg{ width:20px; height:20px; flex:none; }
+.csf .csf-btn--primario{ background:var(--csf-ambar); color:var(--csf-verde-oscuro); }
+.csf .csf-btn--primario:hover{ background:var(--csf-texto); color:var(--csf-ambar); transform:translateY(-2px); }
+.csf .csf-btn--borde{ background:transparent; border-color:var(--csf-verde); color:var(--csf-verde); }
+.csf .csf-btn--borde:hover{ background:var(--csf-verde); color:var(--csf-blanco); }
+.csf .csf-btn--whatsapp{ background:var(--csf-verde); color:var(--csf-blanco); }
+.csf .csf-btn--whatsapp:hover{ background:var(--csf-verde-oscuro); color:var(--csf-blanco); }
+.csf .csf-btn[disabled]{ opacity:.75; cursor:wait; transform:none; }
+.csf .csf-giro{ display:none; width:18px; height:18px; border:2.5px solid currentColor; border-right-color:transparent; border-radius:50%; animation:csf-girar .8s linear infinite; }
+.csf .csf-btn.is-enviando .csf-giro{ display:inline-block; }
+@keyframes csf-girar{ to{ transform:rotate(360deg); } }
+.csf .csf-enviar{ display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; margin-top:32px; padding-top:26px; border-top:1px solid var(--csf-linea); }
+.csf .csf-enviar p{ font-size:13.5px; line-height:1.5; color:var(--csf-texto-suave); max-width:400px; }
+
+/* Avisos, resultado y carga */
+.csf .csf-alerta{ display:flex; gap:12px; align-items:flex-start; padding:16px 18px; border-radius:16px; font-size:15px; line-height:1.5; margin:0 0 24px; outline:none; }
+.csf .csf-alerta svg{ flex:none; width:22px; height:22px; margin-top:1px; }
+.csf .csf-alerta--error{ background:var(--csf-error-tinte); color:var(--csf-error); border:1px solid var(--csf-error-linea); }
+.csf .csf-alerta strong{ display:block; }
+.csf .csf-alerta ul{ margin-top:4px; padding-left:18px; list-style:disc; }
+.csf .csf-resultado{ text-align:center; padding:28px 4px 12px; }
+.csf .csf-resultado__icono{ width:84px; height:84px; margin:0 auto 18px; border-radius:50%; background:var(--csf-verde-tinte); color:var(--csf-verde); display:flex; align-items:center; justify-content:center; }
+.csf .csf-resultado__icono svg{ width:42px; height:42px; }
+.csf .csf-resultado--aviso .csf-resultado__icono{ background:#FFF6D6; color:#8A5A00; }
+.csf .csf-resultado h2{ font-family:var(--csf-display); font-weight:800; font-size:clamp(26px, 3vw, 34px); line-height:1.15; color:var(--csf-texto); }
+.csf .csf-resultado p{ margin:12px auto 0; max-width:520px; font-size:16.5px; line-height:1.6; color:var(--csf-texto-suave); }
+.csf .csf-resultado__acciones{ display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:26px; }
+.csf .csf-cargando{ display:grid; gap:14px; }
+.csf .csf-cargando span{ display:block; height:52px; border-radius:14px; background:linear-gradient(90deg, #EEF6F1 25%, #E3F5EA 37%, #EEF6F1 63%); background-size:400% 100%; animation:csf-brillo 1.4s ease infinite; }
+.csf .csf-cargando span:first-child{ height:34px; width:55%; }
+@keyframes csf-brillo{ 0%{ background-position:100% 50%; } 100%{ background-position:0 50%; } }
+
+/* Responsive */
+@media (max-width:960px){
+  .csf .csf-hero__grid{ grid-template-columns:1fr; }
+  .csf .csf-hero__visual{ display:none; }
+  .csf .csf-hero{ padding-top:40px; padding-bottom:112px; }
+  .csf .csf-cuerpo__grid{ grid-template-columns:1fr; }
+  .csf .csf-lateral{ position:static; }
+}
+@media (max-width:640px){
+  .csf .csf-campos, .csf .csf-archivos{ grid-template-columns:1fr; }
+  .csf .csf-tarjeta{ border-radius:24px; }
+  .csf .csf-seccion__ayuda{ margin-left:0; }
+  /* Si el resaltado se parte en dos lineas, el subrayado sigue a cada linea. */
+  .csf .csf-hero__titulo em{ white-space:normal; background:linear-gradient(transparent 80%, var(--csf-ambar) 80%, var(--csf-ambar) 94%, transparent 94%); -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  .csf .csf-hero__titulo em::after{ display:none; }
+  .csf .csf-paso{ font-size:13.5px; }
+  .csf .csf-enviar .csf-btn{ width:100%; }
+}
+@media (prefers-reduced-motion:reduce){
+  .csf *{ animation-duration:.001ms !important; transition-duration:.001ms !important; }
+}
+</style>
+
+<div class="csf" id="csf-conjuntos" data-ajax="/wp-admin/admin-ajax.php">
+  <section class="csf-hero" aria-labelledby="csf-titulo">
+    <div class="csf-hero__grid">
+      <div>
+        <span class="csf-eyebrow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
+          Aliados Control
+        </span>
+        <h1 class="csf-hero__titulo" id="csf-titulo">Registra tu conjunto y compra <em>con beneficios</em></h1>
+        <p class="csf-hero__texto">Para conjuntos residenciales y empresas de Villavicencio y alrededores. Crea tu cuenta, sube tus documentos y, cuando la aprobemos, compras insumos de aseo con precios y condiciones especiales.</p>
+        <ul class="csf-pasos" aria-label="Cómo funciona">
+          <li class="csf-paso"><b>1</b>Datos del conjunto</li>
+          <li class="csf-paso"><b>2</b>Sube RUT y cédula</li>
+          <li class="csf-paso"><b>3</b>Te aprobamos</li>
+        </ul>
+      </div>
+      <div class="csf-hero__visual" aria-hidden="true">
+        <span class="csf-hero__anillo"></span>
+        <span class="csf-hero__blob"></span>
+        <img class="csf-hero__mascota" src="https://controlsas.com.co/wp-content/uploads/2026/10/controlito-saludo-uniforme-oscuro.png" alt="" width="300" height="375" decoding="async">
+        <span class="csf-chip csf-chip--1"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>Precios especiales</span>
+        <span class="csf-chip csf-chip--2"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>Crédito</span>
+        <span class="csf-chip csf-chip--3"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>Envío preferencial</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="csf-cuerpo" aria-label="Formulario de registro del conjunto">
+    <div class="csf-cuerpo__grid">
+      <div class="csf-tarjeta">
+        <div role="alert" class="csf-alerta csf-alerta--error" data-zona="alerta" tabindex="-1" hidden></div>
+
+        <div class="csf-cargando" data-zona="cargando" aria-label="Cargando el formulario">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+
+        <div data-zona="resultado" hidden></div>
+
+        <div data-zona="formulario" hidden>
+          <div class="csf-intro">
+            <h2 data-texto="titulo">Registro del conjunto o empresa</h2>
+            <p data-texto="subtitulo">Los campos sin la palabra "opcional" son obligatorios.</p>
+          </div>
+          <div class="csf-alerta csf-alerta--error" data-zona="nota" hidden></div>
+
+          <form id="csf-form" method="post" enctype="multipart/form-data" novalidate>
+            <input type="hidden" name="clx_action" value="register_conjunto">
+            <input type="hidden" name="clx_nonce" value="">
+            <div class="csf-oculto" aria-hidden="true">
+              <label>Sitio web (déjalo vacío) <input type="text" name="clx_web" tabindex="-1" autocomplete="off"></label>
+            </div>
+
+            <fieldset class="csf-seccion">
+              <legend class="csf-seccion__titulo"><span class="csf-seccion__num">1</span>Datos del conjunto</legend>
+              <div class="csf-campos">
+                <div class="csf-campo csf-campo--ancho">
+                  <label for="csf-nombre">Nombre del conjunto o empresa</label>
+                  <input id="csf-nombre" type="text" name="conjunto_nombre" required maxlength="150" autocomplete="organization" placeholder="Ej: Conjunto Residencial Los Pinos">
+                </div>
+                <div class="csf-campo">
+                  <label for="csf-nit">NIT</label>
+                  <input id="csf-nit" type="text" name="conjunto_nit" required maxlength="20" inputmode="numeric" autocomplete="off" placeholder="Ej: 900123456-7">
+                </div>
+                <div class="csf-campo">
+                  <label for="csf-tel">Teléfono</label>
+                  <input id="csf-tel" type="tel" name="conjunto_tel" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="Ej: 321 000 0000">
+                  <small>De la administración o de quien maneja las compras.</small>
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="csf-seccion" data-grupo="cuenta">
+              <legend class="csf-seccion__titulo"><span class="csf-seccion__num">2</span>Tu cuenta</legend>
+              <p class="csf-seccion__ayuda">Con este correo y esta contraseña entras a la tienda para comprar y ver el estado de tu solicitud.</p>
+              <div class="csf-campos">
+                <div class="csf-campo csf-campo--ancho">
+                  <label for="csf-correo">Correo electrónico</label>
+                  <input id="csf-correo" type="email" name="email" required autocomplete="email" placeholder="administracion@ejemplo.com">
+                </div>
+                <div class="csf-campo">
+                  <label for="csf-clave">Crea una contraseña</label>
+                  <input id="csf-clave" type="password" name="pass" required minlength="8" autocomplete="new-password">
+                  <small>Mínimo 8 caracteres.</small>
+                </div>
+                <div class="csf-campo">
+                  <label for="csf-clave2">Repite la contraseña</label>
+                  <input id="csf-clave2" type="password" name="pass2" required minlength="8" autocomplete="new-password">
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="csf-seccion">
+              <legend class="csf-seccion__titulo"><span class="csf-seccion__num" data-num="documentos">3</span>Documentos</legend>
+              <p class="csf-seccion__ayuda" data-texto="formatos">Toca cada recuadro para elegir el archivo.</p>
+              <div class="csf-archivos" data-lista="documentos"></div>
+            </fieldset>
+
+            <div class="csf-enviar">
+              <p>Revisamos tu solicitud y te avisamos por correo cuando quede aprobada. Tus documentos se guardan de forma privada.</p>
+              <button type="submit" class="csf-btn csf-btn--primario">
+                <span class="csf-giro" aria-hidden="true"></span>
+                <span data-texto="boton">Enviar solicitud</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <aside class="csf-lateral">
+        <div class="csf-caja">
+          <h2>Beneficios para aliados</h2>
+          <ul class="csf-lista">
+            <li>Descuento especial en insumos de aseo.</li>
+            <li>Catálogo exclusivo para conjuntos.</li>
+            <li>Envío preferencial.</li>
+            <li>Crédito para pagar a fin de mes, si aplica.</li>
+          </ul>
+        </div>
+        <div class="csf-caja">
+          <h2>Ten a mano</h2>
+          <ul class="csf-lista">
+            <li>El RUT del conjunto o la empresa.</li>
+            <li>La cédula del representante legal.</li>
+            <li>La Cámara de Comercio, si aplica.</li>
+          </ul>
+        </div>
+        <div class="csf-caja csf-caja--tinte">
+          <h2>¿Tienes dudas?</h2>
+          <p>Escríbenos y te ayudamos con el registro.</p>
+          <a class="csf-btn csf-btn--whatsapp" href="https://wa.me/573212275000?text=Hola%2C%20quiero%20registrar%20mi%20conjunto%20en%20Control%20S.A.S." target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1-.2.2-.7.8-.8 1-.2.2-.3.2-.5.1-.2-.1-1-.4-1.9-1.2-.7-.6-1.2-1.4-1.3-1.6-.2-.2 0-.4.1-.5l.4-.4c.1-.1.2-.2.2-.4.1-.2 0-.3 0-.5s-.6-1.5-.9-2c-.2-.5-.4-.4-.6-.5h-.5c-.2 0-.5.1-.7.3-.2.2-1 1-1 2.3 0 1.4 1 2.7 1.1 2.9.1.2 2 3 4.8 4.2.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2-.1-.1-.2-.2-.5-.3Z"/></svg>
+            Escríbenos por WhatsApp
+          </a>
+        </div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<script data-no-optimize="1" data-no-defer="1">
+(function () {
+  var raiz = document.getElementById('csf-conjuntos');
+  if (!raiz || raiz.getAttribute('data-listo')) return;
+  raiz.setAttribute('data-listo', '1');
+
+  var AJAX = raiz.getAttribute('data-ajax') || '/wp-admin/admin-ajax.php';
+  var WHATSAPP = 'https://wa.me/573212275000?text=Hola%2C%20quiero%20registrar%20mi%20conjunto%20en%20Control%20S.A.S.';
+  var BORRADOR = 'csf-conjunto-borrador';
+  var form = raiz.querySelector('#csf-form');
+  var zonas = {
+    cargando: raiz.querySelector('[data-zona="cargando"]'),
+    formulario: raiz.querySelector('[data-zona="formulario"]'),
+    resultado: raiz.querySelector('[data-zona="resultado"]'),
+    alerta: raiz.querySelector('[data-zona="alerta"]')
+  };
+  var config = null;
+
+  // Códigos que devuelve el plugin en ?clx_err= (ver handle_form_submit).
+  var ERRORES = {
+    sesion_vencida: 'La página estuvo abierta mucho tiempo y por seguridad no pudimos recibir el formulario. Vuelve a enviarlo.',
+    datos: 'Completa el nombre, el NIT y el teléfono del conjunto.',
+    documento_falta: 'Falta un documento obligatorio: el RUT o la cédula del representante legal.',
+    archivo: 'Uno de los archivos no se pudo subir. Intenta de nuevo.',
+    archivo_grande: 'Uno de los archivos pesa más de lo permitido. Elige uno más liviano.',
+    archivo_tipo: 'Solo recibimos archivos PDF, JPG o PNG.',
+    sesion: 'Tu sesión se cerró. Inicia sesión de nuevo para enviar la corrección.',
+    estado: 'Tu solicitud ya no está para corregir. Revisa su estado en Mi cuenta.',
+    guardar: 'No pudimos guardar tus documentos. Intenta de nuevo en unos minutos.',
+    correo: 'Revisa el correo electrónico: no parece válido.',
+    correo_existe: 'Ya existe una cuenta con ese correo. Inicia sesión o usa otro correo.',
+    clave: 'Las contraseñas no coinciden.',
+    clave_corta: 'La contraseña debe tener mínimo 8 caracteres.',
+    cuenta: 'No pudimos crear la cuenta. Intenta de nuevo.'
+  };
+
+  var ICONOS = {
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+    aviso: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>',
+    archivo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>'
+  };
+
+  function pedir(accion, datos) {
+    var cuerpo = new FormData();
+    cuerpo.append('action', accion);
+    Object.keys(datos || {}).forEach(function (k) { cuerpo.append(k, datos[k]); });
+    return fetch(AJAX, { method: 'POST', body: cuerpo, credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+
+  function el(tag, clase, texto) {
+    var nodo = document.createElement(tag);
+    if (clase) nodo.className = clase;
+    if (texto != null) nodo.textContent = texto;
+    return nodo;
+  }
+
+  function guardarLocal(valor) { try { if (valor) sessionStorage.setItem(BORRADOR, JSON.stringify(valor)); else sessionStorage.removeItem(BORRADOR); } catch (e) {} }
+  function leerLocal() { try { return JSON.parse(sessionStorage.getItem(BORRADOR) || 'null'); } catch (e) { return null; } }
+
+  function mostrar(nombre) {
+    ['cargando', 'formulario', 'resultado'].forEach(function (z) { zonas[z].hidden = z !== nombre; });
+  }
+
+  function alerta(titulo, lineas) {
+    var a = zonas.alerta;
+    a.innerHTML = ICONOS.aviso;
+    var cuerpo = el('div');
+    cuerpo.appendChild(el('strong', null, titulo));
+    if (lineas && lineas.length) {
+      var lista = el('ul');
+      lineas.forEach(function (l) { lista.appendChild(el('li', null, l)); });
+      cuerpo.appendChild(lista);
+    }
+    a.appendChild(cuerpo);
+    a.hidden = false;
+    a.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    a.focus({ preventScroll: true });
+  }
+
+  function resultado(tipo, titulo, mensaje, acciones) {
+    var z = zonas.resultado;
+    z.innerHTML = '';
+    var caja = el('div', 'csf-resultado' + (tipo === 'aviso' ? ' csf-resultado--aviso' : ''));
+    var icono = el('div', 'csf-resultado__icono');
+    icono.innerHTML = tipo === 'aviso' ? ICONOS.aviso : ICONOS.ok;
+    caja.appendChild(icono);
+    caja.appendChild(el('h2', null, titulo));
+    caja.appendChild(el('p', null, mensaje));
+    var fila = el('div', 'csf-resultado__acciones');
+    (acciones || []).forEach(function (a) {
+      var enlace = el('a', 'csf-btn ' + a.clase, a.texto);
+      enlace.href = a.href;
+      if (a.nueva) { enlace.target = '_blank'; enlace.rel = 'noopener'; }
+      fila.appendChild(enlace);
+    });
+    caja.appendChild(fila);
+    z.appendChild(caja);
+    zonas.alerta.hidden = true;
+    mostrar('resultado');
+  }
+
+  /* --- Construcción con los datos del plugin -------------------------- */
+
+  function archivo(clave, etiqueta, obligatorio) {
+    var caja = el('label', 'csf-archivo' + (obligatorio ? ' csf-archivo--obligatorio' : ''));
+    var input = el('input');
+    input.type = 'file';
+    input.name = 'doc_' + clave;
+    input.accept = '.pdf,.jpg,.jpeg,.png';
+    if (obligatorio) input.required = true;
+    input.setAttribute('aria-label', etiqueta + (obligatorio ? '' : ' (opcional)'));
+    var icono = el('span', 'csf-archivo__icono');
+    icono.innerHTML = ICONOS.archivo;
+    var texto = el('span', 'csf-archivo__texto');
+    texto.appendChild(el('span', 'csf-archivo__titulo', etiqueta));
+    var estado = el('span', 'csf-archivo__estado', 'PDF, JPG o PNG');
+    texto.appendChild(estado);
+    caja.appendChild(input);
+    caja.appendChild(icono);
+    caja.appendChild(texto);
+    caja.appendChild(el('span', 'csf-archivo__marca', obligatorio ? 'Obligatorio' : 'Opcional'));
+
+    input.addEventListener('change', function () {
+      var f = input.files && input.files[0];
+      caja.classList.remove('is-listo', 'is-error');
+      input.setCustomValidity('');
+      icono.innerHTML = ICONOS.archivo;
+      if (!f) { estado.textContent = 'PDF, JPG o PNG'; return; }
+      var problema = !/\.(pdf|jpe?g|png)$/i.test(f.name || '') ? 'Elige un archivo PDF, JPG o PNG.'
+        : (f.size > config.max_mb * 1048576 ? 'Pesa más de ' + config.max_mb + ' MB. Elige uno más liviano.' : '');
+      if (problema) {
+        input.setCustomValidity(problema);
+        caja.classList.add('is-error');
+        estado.textContent = problema;
+        return;
+      }
+      caja.classList.add('is-listo');
+      icono.innerHTML = ICONOS.ok;
+      estado.textContent = f.name;
+    });
+    return caja;
+  }
+
+  function construir() {
+    var correccion = config.modo === 'correccion';
+    var lista = form.querySelector('[data-lista="documentos"]');
+    (config.documentos || []).forEach(function (d) { lista.appendChild(archivo(d.clave, d.etiqueta, d.requerido)); });
+    form.querySelector('[data-texto="formatos"]').textContent =
+      'Toca cada recuadro para elegir el archivo (PDF, JPG o PNG, máximo ' + config.max_mb + ' MB cada uno).';
+
+    form.querySelector('[name="clx_nonce"]').value = config.nonce;
+    form.querySelector('[name="clx_action"]').value = correccion ? 'resubmit_conjunto' : 'register_conjunto';
+    form.setAttribute('action', location.pathname + location.search);
+
+    if (correccion) {
+      // La cuenta ya existe: solo se corrigen datos y documentos.
+      var cuenta = form.querySelector('[data-grupo="cuenta"]');
+      cuenta.hidden = true;
+      cuenta.querySelectorAll('input').forEach(function (i) { i.disabled = true; });
+      form.querySelector('[data-num="documentos"]').textContent = '2';
+      raiz.querySelector('[data-texto="titulo"]').textContent = 'Corrige tu registro';
+      raiz.querySelector('[data-texto="subtitulo"]').textContent = 'Revisamos tu solicitud y necesitamos que la corrijas. Vuelve a subir los documentos.';
+      form.querySelector('[data-texto="boton"]').textContent = 'Enviar corrección';
+      var datos = config.datos || {};
+      form.querySelector('[name="conjunto_nombre"]').value = datos.nombre || '';
+      form.querySelector('[name="conjunto_nit"]').value = datos.nit || '';
+      form.querySelector('[name="conjunto_tel"]').value = datos.telefono || '';
+      if (config.nota) {
+        var nota = raiz.querySelector('[data-zona="nota"]');
+        nota.innerHTML = ICONOS.aviso;
+        var cuerpo = el('div');
+        cuerpo.appendChild(el('strong', null, 'Nota de nuestro equipo'));
+        cuerpo.appendChild(el('span', null, config.nota));
+        nota.appendChild(cuerpo);
+        nota.hidden = false;
+      }
+    }
+  }
+
+  /* --- Validación y envío --------------------------------------------- */
+
+  function errorDe(campo, mensaje) {
+    var contenedor = campo.closest('.csf-campo, .csf-seccion');
+    var previo = contenedor.querySelector('.csf-error-campo');
+    if (previo) previo.remove();
+    if (!mensaje) return;
+    var nota = el('span', 'csf-error-campo', mensaje);
+    nota.setAttribute('role', 'alert');
+    contenedor.appendChild(nota);
+  }
+
+  function mensajeCampo(campo) {
+    var v = campo.validity;
+    if (campo.type === 'file') return v.valueMissing ? 'Falta este documento.' : (campo.validationMessage || 'Revisa este archivo.');
+    if (v.valueMissing) return 'Completa este campo.';
+    if (v.typeMismatch && campo.type === 'email') return 'Revisa el correo: no parece válido.';
+    if (v.tooShort) return 'Usa mínimo 8 caracteres.';
+    return campo.validationMessage || 'Revisa este campo.';
+  }
+
+  function validar() {
+    var clave = form.querySelector('[name="pass"]');
+    var clave2 = form.querySelector('[name="pass2"]');
+    if (!clave.disabled) {
+      clave.setCustomValidity(clave.value && clave.value.length < 8 ? 'Usa mínimo 8 caracteres.' : '');
+      clave2.setCustomValidity(clave2.value && clave2.value !== clave.value ? 'Las contraseñas no coinciden.' : '');
+    }
+
+    raiz.querySelectorAll('.csf-error-campo').forEach(function (n) { n.remove(); });
+    var primero = null;
+    Array.prototype.forEach.call(form.elements, function (campo) {
+      if (!campo.willValidate || campo.type === 'hidden' || campo.checkValidity()) return;
+      if (campo.type === 'file') {
+        var caja = campo.closest('.csf-archivo');
+        caja.classList.add('is-error');
+        caja.querySelector('.csf-archivo__estado').textContent = mensajeCampo(campo);
+      } else {
+        errorDe(campo, mensajeCampo(campo));
+      }
+      primero = primero || campo;
+    });
+    if (primero) {
+      var destino = primero.closest('.csf-campo, .csf-archivo') || primero;
+      destino.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      try { primero.focus({ preventScroll: true }); } catch (e) {}
+      return false;
+    }
+    return true;
+  }
+
+  function guardarBorrador() {
+    var datos = {};
+    ['conjunto_nombre', 'conjunto_nit', 'conjunto_tel', 'email'].forEach(function (n) {
+      var c = form.querySelector('[name="' + n + '"]');
+      if (c && !c.disabled) datos[n] = c.value;
+    });
+    guardarLocal(datos);
+  }
+
+  function restaurarBorrador() {
+    var datos = leerLocal();
+    if (!datos) return;
+    Object.keys(datos).forEach(function (n) {
+      var c = form.querySelector('[name="' + n + '"]');
+      if (c && !c.disabled) c.value = datos[n];
+    });
+  }
+
+  form.addEventListener('input', function (e) {
+    if (e.target.closest('.csf-campo')) errorDe(e.target, '');
+  });
+
+  form.addEventListener('submit', function (e) {
+    if (!config || !validar()) { e.preventDefault(); return; }
+    guardarBorrador();
+    var boton = form.querySelector('button[type="submit"]');
+    boton.disabled = true;
+    boton.classList.add('is-enviando');
+    boton.querySelector('[data-texto="boton"]').textContent = 'Enviando… no cierres la página';
+  });
+
+  /* --- Arranque ------------------------------------------------------- */
+
+  var params = new URLSearchParams(location.search);
+  var exito = params.get('clx_ok') === '1';
+  var codigo = params.get('clx_err');
+  if (exito || codigo) {
+    params.delete('clx_ok');
+    params.delete('clx_err');
+    var limpia = location.pathname + (params.toString() ? '?' + params.toString() : '') + location.hash;
+    try { history.replaceState(null, '', limpia); } catch (e) {}
+  }
+
+  pedir('clx_formulario_registro').then(function (cfg) {
+    if (!cfg || !cfg.ok) throw new Error('sin configuracion');
+    config = cfg;
+    var cuenta = cfg.cuenta_url || '/mi-cuenta/';
+
+    if (exito) {
+      guardarLocal(null);
+      if (cfg.modo === 'pendiente') {
+        resultado('ok', '¡Recibimos tu corrección!', 'Tu solicitud quedó otra vez en revisión. Te avisaremos por correo cuando la revisemos.',
+          [{ texto: 'Ir a Mi cuenta', href: cuenta, clase: 'csf-btn--primario' }]);
+      } else {
+        resultado('ok', '¡Recibimos tu solicitud!',
+          'Revisaremos tus documentos y te avisaremos por correo cuando tu cuenta quede aprobada. Mientras tanto puedes iniciar sesión con tu correo y contraseña para ver el estado.',
+          [{ texto: 'Iniciar sesión', href: cuenta, clase: 'csf-btn--primario' },
+           { texto: 'Ver productos', href: '/productos/', clase: 'csf-btn--borde' }]);
+      }
+      return;
+    }
+    if (cfg.modo === 'pendiente') {
+      resultado('aviso', 'Tu solicitud está en revisión', 'Estamos revisando tus documentos. Te avisaremos por correo cuando tu cuenta quede aprobada.',
+        [{ texto: 'Ir a Mi cuenta', href: cuenta, clase: 'csf-btn--primario' },
+         { texto: 'Escríbenos por WhatsApp', href: WHATSAPP, clase: 'csf-btn--borde', nueva: true }]);
+      return;
+    }
+    if (cfg.modo === 'aprobado') {
+      resultado('ok', 'Tu conjunto ya está aprobado', 'Ya puedes comprar con tus beneficios de aliado.',
+        [{ texto: 'Ver productos', href: '/productos/', clase: 'csf-btn--primario' },
+         { texto: 'Ir a Mi cuenta', href: cuenta, clase: 'csf-btn--borde' }]);
+      return;
+    }
+    if (cfg.modo === 'sesion') {
+      resultado('aviso', 'Ya iniciaste sesión', 'Entraste con una cuenta que no es de conjunto. Para registrar un conjunto, cierra sesión y vuelve a esta página.',
+        [{ texto: 'Ir a Mi cuenta', href: cuenta, clase: 'csf-btn--primario' }]);
+      return;
+    }
+
+    construir();
+    if (codigo) restaurarBorrador();
+    mostrar('formulario');
+    if (codigo) {
+      alerta('No pudimos enviar tu solicitud.', [ERRORES[codigo] || 'Revisa los datos y los documentos obligatorios e inténtalo de nuevo.']);
+    }
+  }).catch(function () {
+    resultado('aviso', 'No pudimos cargar el formulario',
+      'Revisa tu conexión y recarga la página. Si sigue sin cargar, escríbenos por WhatsApp y te ayudamos con el registro.',
+      [{ texto: 'Recargar', href: location.href, clase: 'csf-btn--borde' },
+       { texto: 'Escríbenos por WhatsApp', href: WHATSAPP, clase: 'csf-btn--whatsapp', nueva: true }]);
+  });
+})();
+</script>

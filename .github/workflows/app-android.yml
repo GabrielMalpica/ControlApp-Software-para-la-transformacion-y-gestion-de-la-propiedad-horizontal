@@ -184,6 +184,9 @@ jobs:
       - name: Prueba de empaquetar-android.js
         run: node scripts/empaquetar-android.test.js
 
+      - name: Prueba de los scripts de FTP
+        run: node scripts/ftp-hostinger.test.js
+
       - name: Compilar web
         env:
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
@@ -272,6 +275,22 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+
+      # FTP-Deploy-Action necesita su archivo de estado en el servidor. Sin él
+      # (el 3 dic la carpeta de la web se reemplazó a mano y desapareció), la
+      # acción lo intenta descargar, Hostinger cierra la conexión de datos y la
+      # acción falla con "Client is closed because read ECONNRESET" en cada
+      # intento. Si falta, este paso deja uno vacío y la acción sube todo.
+      - name: Preparar el estado de la subida por FTP
+        if: steps.ftp.outputs.configurado == 'true'
+        env:
+          HOSTINGER_FTP_SERVER: ${{ secrets.HOSTINGER_FTP_SERVER }}
+          HOSTINGER_FTP_USER: ${{ secrets.HOSTINGER_FTP_USER }}
+          HOSTINGER_FTP_PASSWORD: ${{ secrets.HOSTINGER_FTP_PASSWORD }}
+          HOSTINGER_FTP_DIR: ${{ secrets.HOSTINGER_FTP_DIR }}
+          FTP_PROTOCOLO: ${{ vars.HOSTINGER_FTP_PROTOCOL || 'ftps' }}
+          FTP_SEGURIDAD: ${{ vars.HOSTINGER_FTP_SECURITY || 'strict' }}
+        run: bash scripts/asegurar-estado-ftp.sh
 
       # Primero todo menos descargas/android.json: si la subida se corta, los
       # celulares no ven una versión cuyo APK aún no está en el servidor.

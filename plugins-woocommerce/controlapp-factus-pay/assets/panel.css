@@ -1,0 +1,16 @@
+.cfp-panel { max-width: 440px; margin: 1.5em 0; padding: 1.25em; border: 1px solid #d6e5d9; border-radius: 12px; background: #f4faf6; text-align: center; }
+.cfp-panel h2 { margin-top: 0; }
+.cfp-panel .cfp-pasos { text-align: left; margin: .75em 0 0 1.25em; padding: 0; }
+.cfp-panel .cfp-pasos li { margin: .2em 0; }
+.cfp-panel .cfp-qr { display: block; margin: 1em auto; max-width: 100%; height: auto; background: #fff; padding: 8px; border-radius: 8px; }
+.cfp-panel .cfp-llave { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5em; margin: .5em 0; padding: .6em; border: 1px dashed #9cc5a6; border-radius: 8px; background: #fff; }
+.cfp-panel .cfp-llave-titulo { width: 100%; font-size: .85em; color: #4a5a4e; }
+.cfp-panel .cfp-llave-valor { font-size: 1.05em; font-weight: 700; word-break: break-all; background: transparent; user-select: all; }
+.cfp-panel .cfp-vence { font-size: .9em; color: #4a5a4e; }
+.cfp-panel .cfp-error { color: #b32d2e; font-weight: 600; }
+.cfp-panel .cfp-estado { min-height: 1.4em; margin: .75em 0; font-weight: 600; }
+.cfp-panel .cfp-spinner { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border: 2px solid #9cc5a6; border-top-color: transparent; border-radius: 50%; animation: cfp-giro .9s linear infinite; }
+.cfp-panel [hidden] { display: none !important; }
+@keyframes cfp-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cfp-panel .cfp-spinner { animation: none; } }
+.cfp-panel .cfp-saldo { margin-top: -.25em; font-size: .9em; color: #4a5a4e; }

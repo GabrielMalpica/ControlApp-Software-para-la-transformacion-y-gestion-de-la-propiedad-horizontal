@@ -1,0 +1,5 @@
+# Skill local de facturación (Factus), no subir a git
+.claude/skills/facturas-crear-y-validar/
+
+# Secretos locales del WordPress de Docker
+docker/wordpress-local/.env
