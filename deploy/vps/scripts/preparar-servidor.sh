@@ -2,7 +2,11 @@
 # Prepara un VPS Ubuntu 24.04 recién comprado para ControlApp. Se corre UNA vez,
 # como root, desde el PC (en la carpeta del repo):
 #
-#   ssh root@<IP> 'bash -s' < deploy/vps/scripts/preparar-servidor.sh
+#   scp deploy/vps/scripts/preparar-servidor.sh root@<IP>:/root/
+#   ssh root@<IP> 'bash /root/preparar-servidor.sh </dev/null'
+#
+# (No con `bash -s < script`: un comando que lea la entrada se comería el resto
+# del script.)
 #
 # Antes: al comprar el VPS se carga la llave SSH pública del PC (queda en
 # /root/.ssh/authorized_keys). Este script la copia al usuario "deploy" y
@@ -30,9 +34,12 @@ fi
 
 echo "== Paquetes del sistema =="
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-apt-get upgrade -y -q
-apt-get install -y -q ca-certificates curl git gnupg ufw fail2ban unattended-upgrades
+# Sin preguntas por archivos de configuración cambiados (se queda el actual) y
+# esperando el candado de apt si las actualizaciones del primer arranque lo tienen.
+APT_OPCIONES=(-y -q -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+apt-get "${APT_OPCIONES[@]}" update
+apt-get "${APT_OPCIONES[@]}" upgrade
+apt-get "${APT_OPCIONES[@]}" install ca-certificates curl git gnupg ufw fail2ban unattended-upgrades
 cat >/etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -57,8 +64,8 @@ if ! command -v docker >/dev/null; then
   chmod a+r /etc/apt/keyrings/docker.asc
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
     >/etc/apt/sources.list.d/docker.list
-  apt-get update -q
-  apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  apt-get "${APT_OPCIONES[@]}" update
+  apt-get "${APT_OPCIONES[@]}" install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 fi
 systemctl enable --now docker
 
@@ -129,10 +136,11 @@ chmod 644 /etc/cron.d/controlapp-respaldo
 cat <<EOF
 
 Listo. Pasos que siguen (docs/despliegue-vps.md, "Primera instalación"):
- 1. En GitHub, Settings → Deploy keys → Add deploy key (SIN permiso de escritura):
+ 1. Clonar como $USUARIO. El repo es público: por HTTPS, sin llave. Si un
+    día pasa a privado, agregar esta deploy key en GitHub (Settings → Deploy
+    keys, SIN permiso de escritura) y clonar con git@github.com:...
 $(cat "$LLAVE_GITHUB.pub")
- 2. ssh $USUARIO@<IP> y clonar:
-    git clone git@github.com:<dueño>/<repo>.git ~/controlapp
+ 2. ssh $USUARIO@<IP> 'git clone https://github.com/GabrielMalpica/ControlApp-Software-para-la-transformacion-y-gestion-de-la-propiedad-horizontal.git ~/controlapp'
  3. cp ~/controlapp/deploy/vps/.env.example ~/controlapp/deploy/vps/.env
     chmod 600 ~/controlapp/deploy/vps/.env   (y completarlo)
  4. ~/controlapp/deploy/vps/scripts/desplegar.sh

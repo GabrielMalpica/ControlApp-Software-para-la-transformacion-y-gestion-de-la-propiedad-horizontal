@@ -8,7 +8,7 @@ cobraba por uso. La web y la descarga del APK siguen en Hostinger
 
 | Pieza | Dónde |
 |---|---|
-| VPS | Contabo Cloud VPS 10 (8 GB RAM, 75 GB NVMe), región US East, Ubuntu 24.04, usuario `deploy` |
+| VPS | Contabo Cloud VPS 4 (4 vCPU, 8 GB RAM, 100 GB SSD), región US East, Ubuntu 24.04, usuario `deploy` |
 | API | `https://api.controlsas.com.co` → contenedor `api` (puerto interno 4000) |
 | MCP | `https://mcp.controlsas.com.co` (conector: `…/mcp`) → contenedor `mcp` (3100) |
 | Base | Contenedor `postgres` (PostgreSQL 18), solo en `127.0.0.1:5432` del VPS |
@@ -28,7 +28,7 @@ En reposo el VPS usa ~1,5 GB de 8: quedan para los informes PDF con fotos, el
 OCR de comprobantes y para compilar la imagen en el propio VPS (TypeScript
 pide hasta 4 GB; hay 4 GB de swap de respaldo).
 
-Cuándo subir a Cloud VPS 20 (12 GB, 6 vCPU, desde el panel de Contabo, sin
+Cuándo subir a Cloud VPS 6 (12 GB, 6 vCPU, desde el panel de Contabo, sin
 reinstalar): si `docker stats` o `free -h` muestran la RAM por encima del 70 %
 de forma sostenida, o la CPU alta en horas de trabajo.
 
@@ -161,23 +161,34 @@ Si el VPS se pierde del todo: VPS nuevo → "Primera instalación" → bajar el
 
 ## Primera instalación
 
-1. **Comprar** Contabo Cloud VPS 10, región US East, imagen Ubuntu 24.04, y
+1. **Comprar** Contabo Cloud VPS 4, región US East, imagen Ubuntu 24.04, y
    cargar la llave SSH pública del PC en el formulario. La contraseña de root
    no se usa.
 2. **Preparar** (desde el PC, en la carpeta del repo):
    ```bash
-   ssh root@<IP> 'bash -s' < deploy/vps/scripts/preparar-servidor.sh
+   scp deploy/vps/scripts/preparar-servidor.sh root@<IP>:/root/
+   ssh root@<IP> 'bash /root/preparar-servidor.sh </dev/null'
    ```
+   Si al final queda `/var/run/reboot-required` (kernel nuevo), reiniciar
+   desde el panel de Contabo: `deploy` no tiene `sudo` y `root` ya no entra
+   por SSH.
    Instala Docker, crea `deploy`, deja SSH solo con llave y sin root, firewall
    22/80/443, fail2ban, actualizaciones automáticas, swap de 4 GB, zona
    horaria de Bogotá y el cron del respaldo. Al final muestra una llave pública.
-3. **Deploy key:** GitHub → repo → Settings → Deploy keys → Add, pegando esa
-   llave **sin** permiso de escritura (lo hace el dueño del repo).
-4. **Clonar:**
+3. **Clonar.** El repo es público, así que va por HTTPS y sin llave:
    ```bash
-   ssh deploy@<IP>
-   git clone git@github.com:<dueño>/<repo>.git ~/controlapp
+   ssh deploy@<IP> 'git clone https://github.com/GabrielMalpica/ControlApp-Software-para-la-transformacion-y-gestion-de-la-propiedad-horizontal.git ~/controlapp'
    ```
+4. **Si el repo pasa a privado,** `git fetch` deja de funcionar y los
+   despliegues fallan. Para seguir:
+   - Agregar la llave pública que imprimió el paso 2 como deploy key **sin**
+     permiso de escritura: GitHub → repo → Settings → Deploy keys. Solo la ve
+     el dueño del repo.
+   - Cambiar el remoto en el VPS: `git -C ~/controlapp remote set-url origin
+     git@github.com:GabrielMalpica/<repo>.git`.
+   - Los scripts tienen el bit de ejecución en git (`100755`). Si un script
+     nuevo se sube desde Windows sin ese bit, el cron y la llave de Actions no
+     lo pueden ejecutar: `git update-index --chmod=+x <script>`.
 5. **`.env`:** desde el PC, con la CLI de Railway enlazada, generarlo con las
    variables de producción (no muestra valores; incluye `POSTGRES_PASSWORD` y
    `RESPALDO_CLAVE` nuevas):
