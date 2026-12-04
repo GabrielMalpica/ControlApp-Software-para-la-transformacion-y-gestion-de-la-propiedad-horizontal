@@ -14,30 +14,129 @@ const storage = multer.diskStorage({
   },
 });
 
-const allowedExtensions = new Set([
-  ".jpg",
-  ".jpeg",
-  ".png",
-  ".pdf",
-]);
-const allowedMimeTypes = new Set(["image/jpeg", "image/png", "application/pdf"]);
+export type FormatoAdmitido = "jpeg" | "png" | "pdf";
 
-function fileFilter(
-  _req: any,
-  file: Express.Multer.File,
-  cb: multer.FileFilterCallback,
-) {
-  const mime = String(file.mimetype ?? "").toLowerCase();
-  const ext = path.extname(file.originalname || "").toLowerCase();
+const FORMATOS: Record<FormatoAdmitido, { mime: string; ext: string; extensiones: string[] }> = {
+  jpeg: { mime: "image/jpeg", ext: ".jpg", extensiones: [".jpg", ".jpeg"] },
+  png: { mime: "image/png", ext: ".png", extensiones: [".png"] },
+  pdf: { mime: "application/pdf", ext: ".pdf", extensiones: [".pdf"] },
+};
 
-  const mimeAllowed = allowedMimeTypes.has(mime);
-  const extAllowed = allowedExtensions.has(ext);
+const DOCUMENTOS: FormatoAdmitido[] = ["jpeg", "png", "pdf"];
+const SOLO_IMAGENES: FormatoAdmitido[] = ["jpeg", "png"];
 
-  if (!mimeAllowed || !extAllowed) {
-    return cb(new Error("Solo se permiten archivos JPG, JPEG, PNG o PDF validos."));
+const MENSAJE_DOCUMENTOS = "Solo se permiten archivos JPG, JPEG, PNG o PDF validos.";
+const MENSAJE_IMAGENES = "Solo se permiten fotografías JPG, JPEG o PNG.";
+
+/**
+ * Tipos que mandan los celulares y navegadores cuando no saben qué es el
+ * archivo (Flutter sin `contentType`, algunos Android, archivos sin
+ * extensión). No se rechazan aquí: el contenido decide en [validarContenido].
+ */
+const MIMES_SIN_TIPO = new Set(["", "application/octet-stream", "binary/octet-stream", "application/binary"]);
+
+function mimeLimpio(file: Express.Multer.File): string {
+  return String(file.mimetype ?? "").split(";")[0].trim().toLowerCase();
+}
+
+/**
+ * Primer filtro, por lo que dice el cliente: solo descarta lo que claramente
+ * no es una foto ni un documento admitido (un .exe, un Excel…). Lo que dice
+ * ser imagen o no dice nada pasa, porque el tipo y el nombre que manda el
+ * celular no son confiables: decide el contenido real ([validarContenido]).
+ */
+function crearFiltro(formatos: FormatoAdmitido[], mensaje: string) {
+  return (_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+    const mime = mimeLimpio(file);
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const posible =
+      MIMES_SIN_TIPO.has(mime) ||
+      mime.startsWith("image/") ||
+      formatos.some((f) => FORMATOS[f].mime === mime || FORMATOS[f].extensiones.includes(ext)) ||
+      [".jfif", ".jpe"].includes(ext);
+    if (!posible) {
+      cb(new Error(mensaje));
+      return;
+    }
+    cb(null, true);
+  };
+}
+
+const fileFilter = crearFiltro(DOCUMENTOS, MENSAJE_DOCUMENTOS);
+
+/** Qué hay de verdad en el archivo, por sus primeros bytes. */
+export function detectarFormato(bytes: Buffer): FormatoAdmitido | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
+  if (
+    bytes.length >= 8 &&
+    bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  ) {
+    return "png";
   }
+  if (bytes.length >= 5 && bytes.subarray(0, 5).toString("ascii") === "%PDF-") return "pdf";
+  return null;
+}
 
-  cb(null, true);
+/**
+ * Nombre de un formato de imagen conocido que no se admite (HEIC del iPhone,
+ * WebP…), para decirle a la persona qué pasó en vez de "no coincide".
+ */
+export function formatoNoAdmitido(bytes: Buffer): string | null {
+  if (bytes.length >= 12 && bytes.subarray(4, 8).toString("ascii") === "ftyp") {
+    const marca = bytes.subarray(8, 12).toString("ascii").toLowerCase();
+    if (marca.startsWith("avi")) return "AVIF";
+    if (["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1"].includes(marca)) {
+      return "HEIC";
+    }
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+    bytes.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "WebP";
+  }
+  if (bytes.length >= 4 && bytes.subarray(0, 4).toString("ascii") === "GIF8") return "GIF";
+  if (bytes.length >= 2 && bytes.subarray(0, 2).toString("ascii") === "BM") return "BMP";
+  if (
+    bytes.length >= 4 &&
+    (bytes.subarray(0, 4).equals(Buffer.from([0x49, 0x49, 0x2a, 0x00])) ||
+      bytes.subarray(0, 4).equals(Buffer.from([0x4d, 0x4d, 0x00, 0x2a])))
+  ) {
+    return "TIFF";
+  }
+  return null;
+}
+
+/**
+ * Deja el tipo y la extensión del archivo según lo que tiene dentro: así lo
+ * que se guarda en Drive (nombre y tipo) siempre corresponde al contenido,
+ * aunque el celular lo haya mandado sin tipo o con otra extensión.
+ */
+export function normalizarSegunContenido(file: Express.Multer.File, formato: FormatoAdmitido): void {
+  const { mime, ext, extensiones } = FORMATOS[formato];
+  file.mimetype = mime;
+  const original = file.originalname || "";
+  const extActual = path.extname(original);
+  if (extensiones.includes(extActual.toLowerCase())) return;
+  const base = path.basename(original, extActual).trim() || (formato === "pdf" ? "documento" : "foto");
+  file.originalname = `${base}${ext}`;
+}
+
+function mensajeContenidoInvalido(bytes: Buffer, formatos: FormatoAdmitido[]): string {
+  const admitidos = formatos.includes("pdf") ? "JPG, PNG o PDF" : "JPG o PNG";
+  const conocido = formatoNoAdmitido(bytes);
+  if (conocido === "HEIC") {
+    return (
+      `La foto está en formato HEIC, que no se puede guardar. Súbela como ${admitidos} ` +
+      "(en el iPhone: Ajustes > Cámara > Formatos > Más compatible) o tómala con el botón de cámara de la app."
+    );
+  }
+  if (conocido) {
+    return `El archivo está en formato ${conocido}, que no se puede guardar. Súbelo como ${admitidos}.`;
+  }
+  if (!formatos.includes("pdf") && detectarFormato(bytes) === "pdf") return MENSAJE_IMAGENES;
+  return `El contenido del archivo no coincide con un ${admitidos} valido.`;
 }
 
 /**
@@ -75,32 +174,50 @@ function uploadedFiles(req: Express.Request): Express.Multer.File[] {
   return [];
 }
 
-async function hasValidMagic(file: Express.Multer.File): Promise<boolean> {
+async function primerosBytes(file: Express.Multer.File): Promise<Buffer> {
+  if (file.buffer) return file.buffer.subarray(0, 16);
   const handle = await fs.promises.open(file.path, "r");
   try {
-    const buffer = Buffer.alloc(8);
+    const buffer = Buffer.alloc(16);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    const bytes = buffer.subarray(0, bytesRead);
-    return matchesDeclaredType(file, bytes);
+    return buffer.subarray(0, bytesRead);
   } finally {
     await handle.close();
   }
 }
 
-const validateMagicBytes: RequestHandler = async (req, _res, next) => {
-  const files = uploadedFiles(req);
-  try {
-    const valid = await Promise.all(files.map(hasValidMagic));
-    if (valid.some((item) => !item)) {
-      throw new Error("El contenido del archivo no coincide con un JPG, PNG o PDF valido.");
+/**
+ * Revisa el contenido real (firma) de cada archivo: si es uno de [formatos]
+ * lo acepta y le corrige tipo y extensión; si no, lo rechaza con un mensaje
+ * que dice qué formato llegó. No se fía del tipo ni del nombre del cliente:
+ * una foto JPG mandada como `application/octet-stream` o sin extensión es
+ * válida, y un archivo llamado .png que no es imagen no lo es.
+ */
+function validarContenido(formatos: FormatoAdmitido[]): RequestHandler {
+  return async (req, _res, next) => {
+    const files = uploadedFiles(req);
+    try {
+      for (const file of files) {
+        const bytes = await primerosBytes(file);
+        const formato = detectarFormato(bytes);
+        if (!formato || !formatos.includes(formato)) {
+          throw new Error(mensajeContenidoInvalido(bytes, formatos));
+        }
+        normalizarSegunContenido(file, formato);
+      }
+      next();
+    } catch (error) {
+      await Promise.all(
+        files.filter((file) => file.path).map((file) => fs.promises.unlink(file.path).catch(() => undefined)),
+      );
+      next(error);
     }
-    next();
-  } catch (error) {
-    await Promise.all(files.map((file) => fs.promises.unlink(file.path).catch(() => undefined)));
-    next(error);
-  }
-};
+  };
+}
 
+const validateMagicBytes = validarContenido(DOCUMENTOS);
+
+/** Comprobación estricta (tipo + extensión + firma); la usan las pruebas. */
 export function matchesDeclaredType(file: Express.Multer.File, bytes: Buffer): boolean {
   const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   const isPng =
@@ -119,44 +236,18 @@ const MAX_IMAGEN_MEMORIA_MB = 10;
 const imageMemoryUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_IMAGEN_MEMORIA_MB * 1024 * 1024, files: 1 },
-  fileFilter: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || "").toLowerCase();
-    const valid =
-      (file.mimetype === "image/jpeg" && [".jpg", ".jpeg"].includes(ext)) ||
-      (file.mimetype === "image/png" && ext === ".png");
-    if (!valid) {
-      cb(new Error("Solo se permiten imagenes JPG, JPEG o PNG validas."));
-      return;
-    }
-    cb(null, true);
-  },
+  fileFilter: crearFiltro(SOLO_IMAGENES, "Solo se permiten imagenes JPG, JPEG o PNG validas."),
 });
 
-const validateImageBuffer: RequestHandler = (req, _res, next) => {
-  const files = uploadedFiles(req);
-  if (files.every((file) => matchesDeclaredType(file, file.buffer))) {
-    next();
-    return;
-  }
-  next(new Error("El contenido del mapa no coincide con una imagen JPG o PNG valida."));
-};
+const validateImageBuffer = validarContenido(SOLO_IMAGENES);
 
 const MAX_FOTO_INVENTARIO_MB = 5;
 const inventoryPhotoUpload = multer({
   storage,
-  fileFilter: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || "").toLowerCase();
-    const valid =
-      (file.mimetype === "image/jpeg" && [".jpg", ".jpeg"].includes(ext)) ||
-      (file.mimetype === "image/png" && ext === ".png");
-    if (!valid) {
-      cb(new Error("Solo se permiten fotografías JPG, JPEG o PNG."));
-      return;
-    }
-    cb(null, true);
-  },
+  fileFilter: crearFiltro(SOLO_IMAGENES, MENSAJE_IMAGENES),
   limits: { fileSize: MAX_FOTO_INVENTARIO_MB * 1024 * 1024, files: 1 },
 });
+const validateFotoInventario = validarContenido(SOLO_IMAGENES);
 
 // Comprobantes de pago: capturas de pantalla de celulares recientes y PDFs de
 // bancos suelen pasar de 5 MB, asi que tienen un tope propio mas holgado.
@@ -227,6 +318,6 @@ export const uploadImagenMemoria = {
 export const uploadFotoInventario = {
   single: (fieldName: string): RequestHandler[] => [
     conTopeDeTamano(inventoryPhotoUpload.single(fieldName), MAX_FOTO_INVENTARIO_MB, "La fotografía"),
-    validateMagicBytes,
+    validateFotoInventario,
   ],
 };
