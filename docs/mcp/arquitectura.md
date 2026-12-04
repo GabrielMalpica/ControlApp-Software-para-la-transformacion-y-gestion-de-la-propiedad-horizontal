@@ -24,6 +24,7 @@ API REST (servicio existente)
 - **Una sola lógica.** Las herramientas solo llaman a `src/aplicacion/*`, que usa los mismos services que la app (`GerenteService.trasladarOperario`, `ConjuntoNecesidadService.asignarOperario` con `PlazaTitularSync`, `AsistenciaService`, etc.). Una prueba de CI (`mcp-catalogo.unit.test.ts`) falla si una herramienta importa Prisma o services.
 - **Políticas sin Express.** `src/aplicacion/politicas.ts` (permiso efectivo del rol, conjunto de la empresa y en alcance, operario de la empresa) y `alcanceConjuntos` aplican las mismas reglas que los middlewares de la API.
 - **Tokens separados.** El MCP firma con su propia clave EC (ES256), con emisor y audiencia `https://<mcp>/mcp`. Un token de la API no sirve en el MCP, ni al revés (`jwtSesion.ts` exige `aud=controlapp-api`).
+- **Desconexiones.** El adaptador Express → fetch de `servidorMcp.ts` aborta la `Request` (`signal`) si el cliente se va antes de terminar la respuesta y copia el cuerpo con `pipeline`, que cancela el stream web. Sin eso, cada `subscriptions/listen` (SSE de larga vida) que cortaban el cliente o el proxy seguía vivo para siempre con su keep-alive de 15 s. Esa fue la fuga de memoria del MCP en Railway (2026-12): ~1 MB por día por cada stream cortado, creciendo aun sin uso. La cubre `mcp-desconexion.integration.test.ts`.
 
 ## Quién puede usarlo
 
@@ -160,7 +161,7 @@ Crear operarios no fija una contraseña conocida (es aleatoria). Para darle acce
 ## Pruebas
 
 ```
-npx jest tests/integration/mcp-oauth.integration.test.ts tests/unit/mcp-seguridad.unit.test.ts tests/unit/mcp-catalogo.unit.test.ts tests/unit/integraciones-ia.unit.test.ts --runInBand
+npx jest tests/integration/mcp-oauth.integration.test.ts tests/integration/mcp-desconexion.integration.test.ts tests/unit/mcp-seguridad.unit.test.ts tests/unit/mcp-catalogo.unit.test.ts tests/unit/integraciones-ia.unit.test.ts --runInBand
 flutter test test/integracion_ia_model_test.dart
 ```
 
