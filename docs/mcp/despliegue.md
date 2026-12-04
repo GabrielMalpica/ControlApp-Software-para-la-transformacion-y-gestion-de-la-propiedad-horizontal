@@ -1,6 +1,14 @@
-# Despliegue: sesiones seguras + MCP (Railway)
+# Despliegue: sesiones seguras + MCP
 
-## Estado actual de producción (configurado el 2026-10-20)
+> **Migración en curso (dic-2026):** el backend se está pasando de Railway a un
+> VPS de costo fijo con dominios propios: `api.controlsas.com.co` y
+> `mcp.controlsas.com.co` (URL del conector: `https://mcp.controlsas.com.co/mcp`).
+> En el VPS, la API y el MCP son contenedores del mismo `docker-compose.yml`
+> con un solo `.env`. Lo que esta guía dice de "variables del servicio en
+> Railway" va en ese `.env`, y `railway run …` pasa a ser el túnel SSH. Todo
+> está en `docs/despliegue-vps.md`. Lo de abajo describe Railway hasta el corte.
+
+## Estado de producción en Railway (configurado el 2026-10-20, hasta el corte)
 
 Proyecto Railway `confident-light`, entorno `production`:
 

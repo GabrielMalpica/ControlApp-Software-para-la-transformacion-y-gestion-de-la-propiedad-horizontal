@@ -3,3 +3,7 @@
 
 # Secretos locales del WordPress de Docker
 docker/wordpress-local/.env
+
+# Secretos de producción del VPS (solo viven en el servidor)
+deploy/vps/.env
+deploy/vps/respaldos/

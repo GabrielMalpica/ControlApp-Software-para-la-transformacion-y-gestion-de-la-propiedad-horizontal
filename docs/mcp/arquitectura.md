@@ -140,7 +140,7 @@ Crear operarios no fija una contraseña conocida (es aleatoria). Para darle acce
 | Una herramienta (≤15 s) | `npm run mcp:config -- deshabilitar-herramienta <nombre> --apply` |
 | Un gerente (≤30 s) | `npm run mcp:gerente -- deshabilitar <correo> --apply` (revoca sus conexiones) |
 | Una conexión (≤30 s) | Panel → Revocar |
-| Todo (infraestructura) | Escalar `controlapp-mcp` a 0 en Railway. La app sigue intacta |
+| Todo (infraestructura) | `docker compose stop mcp` en el VPS (`docs/despliegue-vps.md`). La app sigue intacta |
 | Todos los tokens | Rotar `MCP_JWT_PRIVATE_KEY` |
 
 ## Prompt injection y confused deputy

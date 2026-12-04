@@ -1,0 +1,27 @@
+# Proxy HTTPS del VPS (docs/despliegue-vps.md). Caddy saca y renueva solo los
+# certificados de Let's Encrypt en cuanto el DNS de cada dominio apunta al VPS.
+# Reemplaza las cabeceras X-Forwarded-* que manda el cliente por las reales,
+# así que el `trust proxy 1` del backend ve la IP verdadera.
+#
+# CADDY_MODO=interno usa un certificado propio de Caddy: sirve para ensayar
+# con `curl -k --resolve dominio:443:<IP>` antes de mover el DNS.
+
+(tls_acme) {
+}
+
+(tls_interno) {
+	tls internal
+}
+
+{$API_DOMINIO:api.controlsas.com.co} {
+	import tls_{$CADDY_MODO:acme}
+	reverse_proxy api:4000
+}
+
+{$MCP_DOMINIO:mcp.controlsas.com.co} {
+	import tls_{$CADDY_MODO:acme}
+	# El MCP responde en streaming (Streamable HTTP): sin búfer.
+	reverse_proxy mcp:3100 {
+		flush_interval -1
+	}
+}

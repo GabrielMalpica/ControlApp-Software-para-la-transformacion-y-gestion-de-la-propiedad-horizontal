@@ -103,8 +103,8 @@ hablar con servidores ajenos. Es la otra mitad de sacar el token de
 | | `https://controlsas.com.co` | Fotos de productos de la tienda (WooCommerce), que se muestran con `<img>` |
 | `font-src` | `'self' https://fonts.gstatic.com/s/` | Fuentes |
 | `connect-src` | `'self'` | `HEAD` de `main.dart.js` (versión publicada) y los assets |
-| | `https://thriving-empathy-production-2f17.up.railway.app` | La API en producción hoy. Las fotos de evidencias también llegan por aquí (`/evidencias/:id`), no directo de Google Drive |
-| | `https://api.controlsas.com.co` | El dominio propio previsto para la API (aún no existe) |
+| | `https://api.controlsas.com.co` | La API en producción (VPS, `docs/despliegue-vps.md`). Las fotos de evidencias también llegan por aquí (`/evidencias/:id`), no directo de Google Drive |
+| | `https://thriving-empathy-production-2f17.up.railway.app` | La API anterior en Railway. Quitarla cuando ya no quede ninguna versión publicada que la use |
 | | `https://controlsas.com.co` | Fotos de productos que Flutter dibuja en canvas |
 | | `https://www.gstatic.com/flutter-canvaskit/` | `canvaskit.wasm` |
 | | `https://fonts.gstatic.com/s/` | Roboto y las fuentes de respaldo que Flutter baja cuando falta un carácter (símbolos, emojis) |
@@ -141,8 +141,8 @@ CSP no limita navegar.
 Desde `controlapp_frontend`:
 
 ```bash
-flutter build web --dart-define=API_BASE_URL=https://thriving-empathy-production-2f17.up.railway.app
-node scripts/csp-web.js --api https://thriving-empathy-production-2f17.up.railway.app
+flutter build web --dart-define=API_BASE_URL=https://api.controlsas.com.co
+node scripts/csp-web.js --api https://api.controlsas.com.co
 ```
 
 `csp-web.js` calcula el hash del arranque en `build/web/index.html` y lo

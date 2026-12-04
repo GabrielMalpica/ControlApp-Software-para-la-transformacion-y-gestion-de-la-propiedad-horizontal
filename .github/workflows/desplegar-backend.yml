@@ -1,0 +1,114 @@
+# Despliega el backend (API + MCP) en el VPS (docs/despliegue-vps.md).
+# Corre solo en cada push a main que toque el backend, o a mano:
+# Actions → "Desplegar backend (VPS)" → Run workflow (con "rollback" vuelve a
+# la versión anterior).
+#
+# En el VPS, deploy/vps/scripts/desplegar.sh compila la imagen, aplica las
+# migraciones, reinicia la API y el MCP, espera /readyz y, si la versión nueva
+# no queda lista, vuelve sola a la anterior.
+#
+# Secretos (Settings → Secrets and variables → Actions; los carga el dueño del repo):
+#   VPS_HOST: IP del VPS.
+#   VPS_USUARIO: usuario del VPS (deploy).
+#   VPS_LLAVE_SSH: llave privada SOLO para esta acción. Su pública va en
+#     ~/.ssh/authorized_keys del VPS con el comando forzado a desplegar.sh
+#     (ver docs/despliegue-vps.md), así no sirve para nada más.
+#   VPS_KNOWN_HOSTS: salida de `ssh-keyscan -t ed25519 <IP>`, para no hablarle
+#     a un servidor que se haga pasar por el VPS.
+# Variable opcional: API_PUBLICA (por defecto https://api.controlsas.com.co).
+# Mientras no exista VPS_HOST no hace nada (Railway sigue desplegando solo).
+
+name: Desplegar backend (VPS)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "contorlapp_backend/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "deploy/vps/**"
+      - ".github/workflows/desplegar-backend.yml"
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: desplegar (la última versión de main) o rollback (volver a la anterior)
+        type: choice
+        options: [desplegar, rollback]
+        default: desplegar
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desplegar-backend
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    name: Desplegar en el VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USUARIO: ${{ secrets.VPS_USUARIO }}
+      ACCION: ${{ inputs.accion || 'desplegar' }}
+      API_PUBLICA: ${{ vars.API_PUBLICA || 'https://api.controlsas.com.co' }}
+    steps:
+      - name: Revisar configuración
+        id: config
+        env:
+          VPS_LLAVE_SSH: ${{ secrets.VPS_LLAVE_SSH }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${VPS_HOST:-}" ]]; then
+            echo "::notice::Todavía no hay VPS_HOST: no se despliega nada (ver docs/despliegue-vps.md)."
+            echo "listo=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          faltan=()
+          for nombre in VPS_USUARIO VPS_LLAVE_SSH VPS_KNOWN_HOSTS; do
+            [[ -n "${!nombre:-}" ]] || faltan+=("$nombre")
+          done
+          if (( ${#faltan[@]} )); then
+            echo "::error::Faltan los secretos ${faltan[*]} (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          echo "listo=true" >>"$GITHUB_OUTPUT"
+
+      - name: ${{ env.ACCION == 'rollback' && 'Volver a la versión anterior' || 'Desplegar la última versión de main' }}
+        if: steps.config.outputs.listo == 'true'
+        env:
+          VPS_LLAVE_SSH: ${{ secrets.VPS_LLAVE_SSH }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_LLAVE_SSH" >~/.ssh/vps
+          chmod 600 ~/.ssh/vps
+          printf '%s\n' "$VPS_KNOWN_HOSTS" >~/.ssh/known_hosts
+          # El VPS solo acepta "desplegar" o "rollback" con esta llave.
+          ssh -i ~/.ssh/vps -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 -o ConnectTimeout=20 \
+            "$VPS_USUARIO@$VPS_HOST" "$ACCION"
+
+      - name: Comprobar desde internet
+        if: steps.config.outputs.listo == 'true'
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -m 15 "${API_PUBLICA%/}/readyz"
+          echo
+          {
+            echo "### Backend: ${ACCION}"
+            echo "- Commit: \`${GITHUB_SHA::7}\`"
+            echo "- ${API_PUBLICA%/}/readyz respondió bien."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Borrar la llave
+        if: always()
+        run: rm -f ~/.ssh/vps

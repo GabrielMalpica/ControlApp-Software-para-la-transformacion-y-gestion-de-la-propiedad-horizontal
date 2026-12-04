@@ -113,7 +113,7 @@ más de 10 min después, el segundo renglón dice `Enviada <fecha> (sin señal)`
 ### Versión mínima
 
 Las peticiones de la app llevan `X-App-Version` (versionCode) y
-`X-App-Plataforma: android`. Con `APP_ANDROID_VERSION_MINIMA` en Railway, las
+`X-App-Plataforma: android`. Con `APP_ANDROID_VERSION_MINIMA` en el `.env` del VPS, las
 versiones menores reciben 426 `APP_DESACTUALIZADA` (la app obliga a actualizar
 y conserva lo guardado sin señal). Sin la variable no se bloquea nada; la web
 nunca. `/`, `/ping`, `/healthz` y `/readyz` siempre responden.
@@ -179,7 +179,8 @@ se puede correr desde cualquier rama que lo tenga ("Use workflow from").
 
 ### Cada versión
 
-1. Commit y push de la rama (un push a `main` también redespliega Railway).
+1. Commit y push de la rama (un push a `main` con cambios del backend también
+   lo despliega en el VPS: `docs/despliegue-vps.md`).
    **No hace falta tocar `version:` en `pubspec.yaml`**: el workflow usa el
    mayor entre el `versionCode` publicado en `descargas/android.json` + 1, el
    de `pubspec.yaml` y el número de la ejecución, y compila con
@@ -188,7 +189,9 @@ se puede correr desde cualquier rama que lo tenga ("Use workflow from").
    celulares ya tienen y no verían la actualización. El nombre
    (`1.1.0`) sí sale de `pubspec.yaml`: cambiarlo solo si se quiere.
 2. GitHub → Actions → **App Android y web** → Run workflow:
-   - `api_base_url`: la API que usan la web y la app (por defecto Railway).
+   - `api_base_url`: la API que usan la web y la app (por defecto
+     `https://api.controlsas.com.co`). Queda fija dentro del APK; el workflow
+     comprueba que responda antes de compilar.
    - `descargas_base_url`: dónde queda la web (por defecto
      `https://controlapp.controlsas.com.co`); arma la URL del APK en
      `android.json`.
@@ -258,7 +261,7 @@ en Chrome del celular y permitir "instalar apps desconocidas" para Chrome.
   script lo rechaza). Para cambiarla sin recompilar se puede editar a mano solo
   `minimaVersionCode` en `descargas/android.json` en Hostinger (no tiene
   caché, cuenta de una vez).
-- **En el servidor**: `APP_ANDROID_VERSION_MINIMA` = N en Railway (ver
+- **En el servidor**: `APP_ANDROID_VERSION_MINIMA` = N en el `.env` del VPS (ver
   "Versión mínima"): la API responde 426 a las versiones menores aunque no
   hayan leído `android.json`. Ponerla **después** de que el APK nuevo esté
   publicado y se pueda descargar; si no, las apps viejas quedan bloqueadas sin

@@ -1,14 +1,12 @@
-FROM node:22-bookworm-slim AS node_runtime
+# Imagen del backend (API y MCP). La usan el VPS (deploy/vps/docker-compose.yml)
+# y Railway mientras dure la migración. Ver docs/despliegue-vps.md.
+FROM node:22-bookworm-slim
 
-FROM postgres:18.4-bookworm
-
-COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
-COPY --from=node_runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
-
-RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libstdc++6 \
+# Prisma necesita OpenSSL y certificados. Nada más hace falta a nivel del
+# sistema: sharp, bcrypt y @napi-rs/canvas traen binarios precompilados y
+# tesseract.js es WASM con el idioma dentro de node_modules.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates openssl \
     && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production
@@ -26,5 +24,8 @@ RUN npm run build && npm prune --omit=dev
 WORKDIR /app
 COPY package.json ./
 
-EXPOSE 3000
+# Railway inyecta PORT; en el VPS lo fija docker-compose (API 4000, MCP 3100).
+EXPOSE 4000
+# `npm start` aplica las migraciones y arranca la API (lo que usa Railway).
+# En el VPS docker-compose cambia el comando para que node reciba las señales.
 CMD ["npm", "start"]

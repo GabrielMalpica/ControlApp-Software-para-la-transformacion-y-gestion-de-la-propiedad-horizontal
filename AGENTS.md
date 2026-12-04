@@ -62,6 +62,7 @@
 - Backend supports narrow execution through `npx jest tests/path/to/file.test.ts --runInBand` and `npx jest --runInBand -t "case name"`.
 - `npm run test-prisma` remains a Prisma smoke script, not a replacement for the Jest suite.
 - Backend DB-backed test (omitido sin variable): `TEST_DATABASE_URL=<url de una base cuyo nombre contenga "test"> npx jest tests/integration/catalogo-operativo.db.test.ts --runInBand`. Nunca apuntarlo a la base de desarrollo.
+- Subidas de archivos (`src/middlewares/upload_evidencias.ts`): el tipo y la extensión que manda el cliente no son confiables (Flutter sin `contentType` manda `application/octet-stream`); decide la firma del contenido (`detectarFormato`) y el middleware corrige `mimetype`/`originalname`; HEIC, WebP y otros se rechazan diciendo el formato. En Flutter, todo `MultipartFile` lleva `contentType` (`uploadMediaTypeFromName` o la firma) y las fotos pasan por `OptimizadorImagen.optimizar` (JPG de 1920 px). Backend: `npx jest tests/unit/subida-formato-contenido.unit.test.ts tests/unit/comprobante-upload.unit.test.ts --runInBand`. Frontend: `flutter test test/plan_esperanza_foto_test.dart`.
 - Plan Esperanza contractual (meses 1, 3, 6, 9, penúltimo y último; MCP y redacción de imágenes): `npx jest tests/unit/plan-esperanza-cronologia.unit.test.ts tests/unit/mcp-catalogo.unit.test.ts tests/unit/mcp-bitacora-redaccion.unit.test.ts --runInBand`; ver `docs/plan-esperanza.md`.
 - Frontend Plan Esperanza contractual (parseo de ciclo y fases): `flutter test test/plan_esperanza_model_test.dart`.
 - Frontend tiene `test/catalogo_operativo_models_test.dart` (categorías, perfiles, preventivas y tareas con categoría).
@@ -125,6 +126,7 @@
   - Ver "Vista del administrador" y "Mediciones sin señal" en `docs/piscinas.md`.
   - Backend: `npx jest tests/unit/pdf-modulo.unit.test.ts tests/unit/base-modulos.unit.test.ts tests/unit/piscinas-motores.unit.test.ts --runInBand` y la prueba con base real `piscinas.db.test.ts`.
   - Frontend: `flutter test test/sync_engine_sin_senal_test.dart test/piscinas_sin_senal_test.dart`.
+- Backend en el VPS (sale de Railway, costo fijo): `Dockerfile` de la raíz (node:22-bookworm-slim) + `deploy/vps/` (Docker Compose con Caddy, API, MCP, Postgres 18 y Redis; solo Caddy publica 80/443). Push a `main` con cambios del backend → acción "Desplegar backend (VPS)" → `deploy/vps/scripts/desplegar.sh` (compila en el VPS, migra al arrancar y, si `/readyz` no responde, vuelve sola a la imagen anterior). Respaldos diarios cifrados a Drive (`src/herramientas/respaldosDrive.ts`, no se expone por MCP); migración desde Railway en dos fases (montar el VPS con `api.`/`mcp.controlsas.com.co` apuntando a él; de noche, congelar Railway, copiar la base y publicar web + APK con `minima_version_code`). Nunca correr `desplegar.sh` en una copia de trabajo: hace `git reset --hard`. Ver `docs/despliegue-vps.md`. Pruebas: `npx jest tests/unit/respaldos-drive.unit.test.ts --runInBand` y `node deploy/vps/scripts/variables-railway.test.js`. El stack se prueba en local con una copia de `deploy/vps` fuera del repo y otro `COMPOSE_PROJECT_NAME`.
 
 ## Minimum Validation Expectations
 

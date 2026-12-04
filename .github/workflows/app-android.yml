@@ -21,9 +21,9 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: API que usan la web y la app (API_BASE_URL)
+        description: API que usan la web y la app (API_BASE_URL). Queda fija dentro del APK
         type: string
-        default: https://thriving-empathy-production-2f17.up.railway.app
+        default: https://api.controlsas.com.co
       descargas_base_url:
         description: Dónde queda publicada la web (para la URL del APK en android.json)
         type: string
@@ -82,6 +82,16 @@ jobs:
           done
           if [[ -n "$MINIMA_VERSION_CODE" && ! "$MINIMA_VERSION_CODE" =~ ^[0-9]+$ ]]; then
             echo "::error::minima_version_code debe ser un número entero o quedar vacío."
+            exit 1
+          fi
+
+      # La URL queda compilada dentro del APK: si la API no responde ahí, los
+      # teléfonos que instalen esta versión no podrían trabajar.
+      - name: Comprobar que la API responde
+        run: |
+          set -euo pipefail
+          if ! curl -fsS --retry 3 --retry-delay 5 -m 15 -o /dev/null "${API_BASE_URL%/}/healthz"; then
+            echo "::error::La API no responde en ${API_BASE_URL%/}/healthz. Revisar el dominio (docs/despliegue-vps.md) o usar la URL que esté funcionando."
             exit 1
           fi
 

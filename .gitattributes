@@ -1,0 +1,6 @@
+# Scripts y archivos que se usan en Linux (VPS, GitHub Actions, contenedores):
+# siempre con fin de línea LF, aunque se editen en Windows.
+*.sh text eol=lf
+Dockerfile text eol=lf
+deploy/vps/Caddyfile text eol=lf
+deploy/vps/docker-compose.yml text eol=lf
