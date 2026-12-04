@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_application_1/api/plan_esperanza_api.dart';
@@ -12,6 +13,8 @@ import 'package:flutter_application_1/service/theme.dart';
 import 'package:flutter_application_1/utils/evidence_utils.dart';
 import 'package:flutter_application_1/utils/pickers/camera_capture_bridge.dart';
 import 'package:flutter_application_1/utils/pickers/file_pick_bridge.dart';
+import 'package:flutter_application_1/utils/pickers/galeria_evidencias.dart';
+import 'package:flutter_application_1/utils/pickers/optimizar_imagen_bridge.dart';
 import 'package:flutter_application_1/utils/pickers/selected_upload_file.dart';
 import 'package:flutter_application_1/widgets/evidencia_gallery.dart';
 import 'package:flutter_application_1/widgets/star_rating.dart';
@@ -451,21 +454,51 @@ class _PlanEsperanzaPageState extends State<PlanEsperanzaPage>
     );
     if (source == null) return;
 
-    SelectedUploadFile? file;
+    SelectedUploadFile? elegida;
     if (source == 'camara') {
-      file = await CameraCapture.pickPhoto();
+      elegida = await CameraCapture.pickPhoto();
     } else {
-      final files = await UniversalFilePick.pick(
-        allowMultiple: false,
-        allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
-      );
-      file = files.isNotEmpty ? files.first : null;
+      // App: galería de fotos, que ya la entrega como JPG de 1920 px.
+      // Web: selector del navegador; WebP, HEIC (Safari) y demás se
+      // convierten a JPG abajo.
+      final files = kIsWeb
+          ? await UniversalFilePick.pick(
+              allowMultiple: false,
+              allowedExtensions: _extensionesFotoWeb,
+            )
+          : await GaleriaEvidencias.elegir(maximo: 1);
+      elegida = files.isNotEmpty ? files.first : null;
     }
+    if (elegida == null) return;
 
-    if (file != null) {
-      setState(() => _editFotos[diag.id] = file);
+    // Igual que en el cierre de tareas: la foto se reduce a 1920 px y se
+    // guarda como JPG. Pesa 5-10 veces menos (sube rápido con datos móviles,
+    // sin pasar del tope del servidor) y el servidor solo guarda JPG, PNG o
+    // PDF.
+    final file = await OptimizadorImagen.optimizar(elegida);
+    if (!mounted) return;
+
+    // Lo que el navegador no pudo convertir (p. ej. HEIC en Chrome) se avisa
+    // ya, no al guardar después de calificar todas las áreas.
+    final noAdmitida = fotoNoAdmitida(file);
+    if (noAdmitida != null) {
+      AppFeedback.showError(context, message: noAdmitida);
+      return;
     }
+    setState(() => _editFotos[diag.id] = file);
   }
+
+  static const _extensionesFotoWeb = [
+    'jpg',
+    'jpeg',
+    'jfif',
+    'png',
+    'webp',
+    'heic',
+    'heif',
+    'gif',
+    'bmp',
+  ];
 
   Future<void> _agregarChecklist(DiagnosticoAreaModel diag) async {
     final controller = TextEditingController();

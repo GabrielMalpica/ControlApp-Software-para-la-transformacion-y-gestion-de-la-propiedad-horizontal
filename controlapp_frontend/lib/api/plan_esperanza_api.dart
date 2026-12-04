@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_application_1/model/plan_esperanza_model.dart';
@@ -6,8 +7,87 @@ import 'package:flutter_application_1/service/api_client.dart';
 import 'package:flutter_application_1/service/app_constants.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/session_service.dart';
+import 'package:flutter_application_1/service/upload_media_type.dart';
 import 'package:flutter_application_1/utils/pickers/selected_upload_file.dart';
+import 'package:flutter_application_1/widgets/archivos/tipo_archivo.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+
+/// Nombre y tipo con que se manda la foto de un diagnóstico. Sin `contentType`
+/// el paquete http la manda como `application/octet-stream` (así fallaba en
+/// celulares y en la web). Con los bytes a mano (web) manda el contenido; si
+/// no, la extensión. El servidor igual revisa el contenido real.
+({String nombre, MediaType tipo}) tipoFotoDiagnostico(SelectedUploadFile foto) {
+  final nombre = foto.name.trim().isEmpty ? 'foto.jpg' : foto.name.trim();
+  final porFirma = foto.hasBytes ? mimePorFirma(foto.bytes!) : null;
+  final tipo = porFirma != null
+      ? MediaType.parse(porFirma)
+      : uploadMediaTypeFromName(nombre, fallbackMimeType: foto.mimeType) ??
+            MediaType('image', 'jpeg');
+  return (nombre: _nombreConExtension(nombre, tipo), tipo: tipo);
+}
+
+/// Mensaje si la foto (ya optimizada) no es JPG, PNG ni PDF y el servidor la
+/// rechazaría; null si se puede subir. Solo se puede saber con los bytes
+/// (web): en la app la cámara y la galería siempre entregan JPG.
+String? fotoNoAdmitida(SelectedUploadFile foto) {
+  if (!foto.hasBytes) return null;
+  final tipo = mimePorFirma(foto.bytes!);
+  if (const {'image/jpeg', 'image/png', 'application/pdf'}.contains(tipo)) {
+    return null;
+  }
+  final nombre = foto.name.toLowerCase();
+  if (nombre.endsWith('.heic') || nombre.endsWith('.heif')) {
+    return 'Esta foto está en formato HEIC y este navegador no la puede '
+        'convertir. Tómala con el botón "Tomar foto" o súbela como JPG o PNG.';
+  }
+  return 'Esta imagen no se puede guardar. Tómala con el botón "Tomar foto" '
+      'o súbela como JPG o PNG.';
+}
+
+String _nombreConExtension(String nombre, MediaType tipo) {
+  final extension = switch (tipo.mimeType) {
+    'image/jpeg' => '.jpg',
+    'image/png' => '.png',
+    'application/pdf' => '.pdf',
+    _ => null,
+  };
+  if (extension == null) return nombre;
+  final lower = nombre.toLowerCase();
+  if (lower.endsWith(extension) ||
+      (extension == '.jpg' && lower.endsWith('.jpeg'))) {
+    return nombre;
+  }
+  final punto = nombre.lastIndexOf('.');
+  final base = punto <= 0 ? nombre : nombre.substring(0, punto);
+  return '$base$extension';
+}
+
+/// La foto como parte del multipart: por ruta si el archivo existe (app),
+/// si no por sus bytes (web, o fotos ya recomprimidas en memoria).
+Future<http.MultipartFile> multipartFotoDiagnostico(
+  SelectedUploadFile foto,
+) async {
+  final (:nombre, :tipo) = tipoFotoDiagnostico(foto);
+  final path = foto.path?.trim() ?? '';
+  if (!kIsWeb && path.isNotEmpty && await File(path).exists()) {
+    return http.MultipartFile.fromPath(
+      'foto',
+      path,
+      filename: nombre,
+      contentType: tipo,
+    );
+  }
+  if (foto.hasBytes) {
+    return http.MultipartFile.fromBytes(
+      'foto',
+      foto.bytes!,
+      filename: nombre,
+      contentType: tipo,
+    );
+  }
+  throw Exception('No se pudo leer la foto. Tómala o elígela de nuevo.');
+}
 
 class PlanEsperanzaApi {
   final ApiClient _client = ApiClient();
@@ -187,27 +267,7 @@ class PlanEsperanzaApi {
         );
       }
 
-      if (kIsWeb) {
-        if (foto.bytes != null) {
-          request.files.add(
-            http.MultipartFile.fromBytes(
-              'foto',
-              foto.bytes!,
-              filename: foto.name,
-            ),
-          );
-        }
-      } else {
-        if (foto.path != null) {
-          request.files.add(
-            await http.MultipartFile.fromPath(
-              'foto',
-              foto.path!,
-              filename: foto.name,
-            ),
-          );
-        }
-      }
+      request.files.add(await multipartFotoDiagnostico(foto));
 
       final streamed = await request.send();
       final resp = await http.Response.fromStream(streamed);
