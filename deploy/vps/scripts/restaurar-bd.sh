@@ -48,7 +48,7 @@ gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 -d "$archivo" 3<<
   | compose exec -T postgres pg_restore -U controlapp -d "$destino" --no-owner --no-acl --exit-on-error
 
 compose exec -T postgres psql -U controlapp -d "$destino" -c \
-  'SELECT (SELECT count(*) FROM "Usuario") AS usuarios, (SELECT count(*) FROM "Conjunto") AS conjuntos, (SELECT count(*) FROM "Tarea") AS tareas, (SELECT max(finished_at) FROM "_prisma_migrations") AS ultima_migracion;'
+  'SELECT (SELECT count(*) FROM "Usuario") AS usuarios, (SELECT count(*) FROM "Conjunto") AS conjuntos, (SELECT count(*) FROM "Tarea") AS tareas, (SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name DESC LIMIT 1) AS ultima_migracion;'
 
 if $sobre_produccion; then
   compose up -d api mcp
