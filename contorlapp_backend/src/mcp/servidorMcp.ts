@@ -4,6 +4,7 @@
 // sin sesiones, clientes de 2025). Cada peticion construye un servidor con
 // las herramientas habilitadas y el contexto del gerente autenticado.
 import { Readable } from "stream";
+import { pipeline } from "stream/promises";
 import { createMcpHandler, McpServer, type AuthInfo } from "@modelcontextprotocol/server";
 import type { Request as ExpressRequest, Response as ExpressResponse } from "express";
 import type { PrismaClient } from "@prisma/client";
@@ -102,8 +103,12 @@ export function crearManejadorMcp(deps: DependenciasMcp) {
   );
 }
 
-/** Convierte la peticion de Express (cuerpo ya parseado) a una Request estandar. */
-function aPeticionWeb(config: ConfigMcp, req: ExpressRequest): Request {
+/**
+ * Convierte la peticion de Express (cuerpo ya parseado) a una Request estandar.
+ * `senal` se aborta si el cliente se va antes de terminar la respuesta: el SDK
+ * la usa para cerrar el servidor y el transporte de esa peticion.
+ */
+function aPeticionWeb(config: ConfigMcp, req: ExpressRequest, senal: AbortSignal): Request {
   const headers = new Headers();
   for (const [clave, valor] of Object.entries(req.headers)) {
     if (valor === undefined || clave === "host" || clave === "content-length") continue;
@@ -115,9 +120,17 @@ function aPeticionWeb(config: ConfigMcp, req: ExpressRequest): Request {
     method: req.method,
     headers,
     body: conCuerpo ? JSON.stringify(req.body ?? null) : undefined,
+    signal: senal,
   });
 }
 
+/**
+ * Copia la respuesta del SDK a Express. Con `pipeline` (no `.pipe`): si el
+ * cliente se desconecta, el cuerpo web se cancela y el SDK libera el stream.
+ * Antes, un `subscriptions/listen` (SSE de larga vida) cortado por el cliente
+ * o el proxy quedaba vivo para siempre con su keep-alive cada 15 s acumulando
+ * frames que nadie leia: el MCP crecia sin parar estando inactivo.
+ */
 async function enviarRespuestaWeb(res: ExpressResponse, respuesta: globalThis.Response): Promise<void> {
   res.status(respuesta.status);
   respuesta.headers.forEach((valor, clave) => {
@@ -127,13 +140,13 @@ async function enviarRespuestaWeb(res: ExpressResponse, respuesta: globalThis.Re
     res.end();
     return;
   }
-  await new Promise<void>((resolve, reject) => {
-    Readable.fromWeb(respuesta.body as any)
-      .on("error", reject)
-      .pipe(res)
-      .on("finish", () => resolve())
-      .on("error", reject);
-  });
+  try {
+    await pipeline(Readable.fromWeb(respuesta.body as any), res);
+  } catch (error) {
+    // Que el cliente cierre la conexion a mitad del stream es normal.
+    if ((error as NodeJS.ErrnoException)?.code === "ERR_STREAM_PREMATURE_CLOSE") return;
+    throw error;
+  }
 }
 
 /** Handler Express de /mcp: autentica, y delega en el SDK. */
@@ -150,7 +163,11 @@ export function montarMcp(deps: DependenciasMcp) {
       res.status(401).json({ error: acceso.error, error_description: acceso.descripcion });
       return;
     }
-    const peticion = aPeticionWeb(deps.config, req);
+    const desconexion = new AbortController();
+    res.on("close", () => {
+      if (!res.writableFinished) desconexion.abort();
+    });
+    const peticion = aPeticionWeb(deps.config, req, desconexion.signal);
     const respuesta = await manejador.fetch(peticion, {
       authInfo: acceso.authInfo as unknown as AuthInfo,
       parsedBody: req.body,
