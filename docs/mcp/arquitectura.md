@@ -68,7 +68,7 @@ Administrador, jefe de operaciones, supervisor, operario y residente reciben `ac
 
 | Lectura | Modifican datos |
 |---|---|
-| `conjuntos:read`, `personal:read`, `personal:pii` (opt-in), `tareas:read`, `cronograma:read`, `asistencia:read`, `inventario:read`, `recursos:read`, `solicitudes:read`, `compromisos:read`, `reportes:read` | `conjuntos:write`, `personal:write`, `asistencia:write`, `inventario:write`, `compromisos:write`, `cronograma:publicar` (alto riesgo) |
+| `conjuntos:read`, `personal:read`, `personal:pii` (opt-in), `tareas:read`, `cronograma:read`, `asistencia:read`, `inventario:read`, `recursos:read`, `solicitudes:read`, `compromisos:read`, `reportes:read` | `conjuntos:write`, `personal:write`, `tareas:write`, `asistencia:write`, `inventario:write`, `compromisos:write`, `cronograma:publicar` (alto riesgo) |
 
 - Escribir implica leer.
 - Una herramienta sin el scope responde HTTP `403 insufficient_scope` con el scope que falta (reto del SDK), para que el cliente pida permiso de nuevo (step-up).
@@ -78,16 +78,16 @@ Administrador, jefe de operaciones, supervisor, operario y residente reciben `ac
 
 El catálogo completo está en `src/mcp/catalogo.ts`; una prueba de instantánea obliga a decidir cada cambio.
 
-- **Lectura** (16 herramientas): conjuntos, personal, plazas, asistencia del día y del mes, tareas, inventario, insumos bajos, maquinaria, solicitudes, indicadores, compromisos y estado del cronograma. Se ejecutan sin confirmación.
+- **Lectura** (22 herramientas): conjuntos y su árbol de lugares, personal, administradores, plazas, asistencia del día y del mes, tareas y preventivas, inventario y catálogo de recursos, insumos bajos, maquinaria, solicitudes, indicadores, compromisos, estado del cronograma y Plan Esperanza. Se ejecutan sin confirmación.
 - **Escritura directa y acotada**: novedad de asistencia, movimiento de insumo y crear compromiso.
   - Las instrucciones piden a la IA confirmar con el gerente antes de ejecutarlas.
   - La novedad está marcada `destructiveHint` porque reemplaza el registro del día, y Claude la pide confirmar siempre.
-- **Previsualizar y luego confirmar** (`src/mcp/confirmaciones.ts`): trasladar operario, asignar o liberar plaza, crear operarios (lote de hasta 50), crear conjunto y publicar cronograma.
+- **Previsualizar y luego confirmar** (`src/mcp/confirmaciones.ts`): trasladar operario, asignar o liberar plaza, crear operarios (lote de hasta 50), crear conjunto, publicar cronograma y las operaciones masivas (ver más abajo).
   - `previsualizar_*` no escribe nada. Devuelve un `confirmacionId` y el impacto (actividades que cambian, plazas que quedan vacantes...).
   - `confirmar_operacion` (`destructiveHint`, el cliente siempre pide permiso) ejecuta **los parámetros guardados**.
   - El `confirmacionId` es de un solo uso, solo vale en la misma conexión y vence en 10 minutos.
   - Antes de ejecutar se vuelve a previsualizar. Si el impacto cambió, aborta con `ESTADO_CAMBIO`.
-- **Alto riesgo**: publicar cronograma y lotes de más de 10 operarios.
+- **Alto riesgo**: publicar cronograma, lotes de más de 10 operarios y los lotes grandes de la tabla de operaciones masivas.
   - Quedan `PENDIENTE_APROBACION` hasta que el gerente los aprueba **dentro de ControlApp** (panel y campanita).
   - Ninguna instrucción inyectada puede saltarse este paso, porque la aprobación ocurre fuera del alcance de la IA.
 - **Bloqueado** (no existen por MCP):
@@ -99,9 +99,39 @@ El catálogo completo está en `src/mcp/catalogo.ts`; una prueba de instantánea
   - residentes y postulaciones web;
   - descargar evidencias;
   - informes PDF;
-  - crear correctivas: sus reglas de reemplazo viven en el controller y se expondrán cuando pasen a un servicio.
+  - reemplazar tareas con una correctiva (arrastrarla al cronograma): esas reglas viven en el controller. Por MCP las correctivas solo se crean en horas libres; si chocan, el error sugiere el primer hueco.
 
-Crear operarios no fija una contraseña conocida (es aleatoria). Para darle acceso a alguien, el gerente la restablece desde la app, y la persona debe cambiarla al entrar. La IA nunca ve contraseñas.
+Crear operarios, administradores o supervisores no fija una contraseña conocida (es aleatoria). Para darle acceso a alguien, el gerente la restablece desde la app, y la persona debe cambiarla al entrar. La IA nunca ve contraseñas.
+
+## Operaciones masivas (`src/mcp/herramientas/masivas.ts`)
+
+Para que un gerente cargue o actualice mucho de una vez sin manejar el navegador. Cada lote:
+
+- **Usa las reglas de la app.** El caso de uso (`src/aplicacion/`) ejecuta los mismos services dentro de una transacción. La previsualización la deshace (`simularEnTransaccion` en `src/aplicacion/lotes.ts`), así que también detecta choques entre filas del mismo lote (dos correctivas a la misma hora del mismo operario).
+- **Todo o nada.** Si una fila falla, no se guarda ninguna y el error dice cuál (`fila 3 (Piscina): …`). La excepción son los avances de compromisos, que se registran uno a uno y devuelven los que fallaron.
+- **Impacto determinista y sin ids internos.** Al confirmar se vuelve a simular y se compara el hash; si la base cambió entre medio, aborta con `ESTADO_CAMBIO`.
+- **Cuenta como un solo cambio** para los límites de la conexión.
+- **Personas por referencia.** Operarios `op_…`, supervisores `sup_…` y administradores `adm_…` (nuevo tipo). La cédula solo entra para personas **nuevas** que escribe el gerente; en los errores sale enmascarada (`…1234`, `sinCedulas`) y la bitácora la redacta (`operarioCedulas`, `cedula`).
+- **Sin contraseñas conocidas, roles ni borrados.** Las personas nuevas reciben contraseña aleatoria. La carga de conjuntos no acepta `valorMensual`.
+
+| Previsualización | Scope | Máximo por lote | Aprobación en la app |
+|---|---|---|---|
+| `previsualizar_cargar_conjuntos`: conjunto + horarios + ubicaciones/zonas/áreas + operarios nuevos o existentes + preventivas con insumos, maquinaria y herramientas + administrador y supervisor | `conjuntos:write` (y el permiso `usuarios.gestionar` de la app si trae operarios nuevos) | 10 conjuntos; por conjunto, 60 operarios nuevos y 300 preventivas | más de 3 conjuntos o más de 10 operarios nuevos |
+| `previsualizar_crear_preventivas` | `tareas:write` | 300 | más de 25 |
+| `previsualizar_crear_correctivas` | `tareas:write` | 100 | más de 10 |
+| `previsualizar_crear_compromisos` | `compromisos:write` | 200 | más de 20 |
+| `previsualizar_seguimiento_compromisos` (avances y cierres; cerrar exige observación) | `compromisos:write` | 200 | más de 10 |
+| `previsualizar_crear_administradores` (y asignarles conjuntos) | `personal:write` | 50 | más de 10, o si reemplaza a un administrador |
+| `previsualizar_asignar_administradores` | `personal:write` | 100 | más de 10, o si reemplaza a un administrador |
+| `previsualizar_crear_supervisores` | `personal:write` | 50 | más de 10 |
+
+Los umbrales están en `UMBRALES_APROBACION` (`src/mcp/operaciones.ts`). Lecturas de apoyo: `consultar_estructura_conjunto` (nombres exactos de lugares), `listar_catalogo_recursos` (insumos, herramientas y tipos de maquinaria, sin existencias ni costos), `listar_administradores` y `listar_preventivas`.
+
+Detalles de la carga de conjuntos (`src/aplicacion/cargaConjuntos.ts`):
+- Arma las mismas hojas que el Excel de carga masiva y llama a `cargarConjuntoDesdeFilas` en modo estricto. Consignas y valor agregado se guardan aparte para no partir textos con comas.
+- Un operario nuevo de un conjunto del lote puede usarse por cédula en las preventivas de los conjuntos siguientes del mismo lote.
+- Sin horarios, el conjunto queda con el horario por defecto. Programación `FESTIVO` y `DIARIA` con días no se aceptan en la carga.
+- Orden recomendado (lo repiten las instrucciones del servidor): supervisores y operarios, luego la carga de conjuntos y al final los administradores.
 
 ## Datos que salen hacia la IA (minimización)
 
@@ -162,6 +192,8 @@ Crear operarios no fija una contraseña conocida (es aleatoria). Para darle acce
 
 ```
 npx jest tests/integration/mcp-oauth.integration.test.ts tests/integration/mcp-desconexion.integration.test.ts tests/unit/mcp-seguridad.unit.test.ts tests/unit/mcp-catalogo.unit.test.ts tests/unit/integraciones-ia.unit.test.ts --runInBand
+npx jest tests/unit/mcp-lotes.unit.test.ts --runInBand
+TEST_DATABASE_URL=<base con "test"> npx jest tests/integration/mcp-lotes.db.test.ts --runInBand
 flutter test test/integracion_ia_model_test.dart
 ```
 

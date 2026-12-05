@@ -7,6 +7,7 @@ import {
   type PrismaClient,
 } from "@prisma/client";
 import bcrypt from "bcrypt";
+import { randomBytes } from "crypto";
 import * as XLSX from "xlsx";
 import { z } from "zod";
 
@@ -90,11 +91,56 @@ type PreventivaPlan = {
 
 type CatalogItem = { id: number; nombre: string; unidad: string };
 
+/** Filas por hoja, con las columnas de la plantilla como llaves. */
+export type HojasCargaConjunto = Partial<
+  Record<NombreHojaDatosConjunto, Array<Record<string, unknown>>>
+>;
+
+/**
+ * Opciones de la carga a partir de filas (MCP). La carga desde Excel usa los
+ * valores por defecto y se comporta como siempre.
+ */
+export type OpcionesCargaConjunto = {
+  /**
+   * Operarios nuevos sin contraseña en la fila: una aleatoria que nadie
+   * conoce (no la cédula). El gerente la restablece en la app para dar acceso.
+   */
+  contrasenaAleatoria?: boolean;
+  /**
+   * Todo o nada: un error en cualquier preventiva (al planear o al crear)
+   * impide la carga, y la creación se detiene en la primera que falle para
+   * que quien llama deshaga la transacción.
+   */
+  estricto?: boolean;
+  /** La transacción se va a deshacer: no se calculan hashes de contraseña. */
+  simulacion?: boolean;
+  /** Operarios que ya existen en la empresa y se vinculan al conjunto. */
+  operariosExistentesIds?: string[];
+};
+
+type OpcionesProcesamiento = OpcionesCargaConjunto & {
+  /** La plantilla Excel exige operarios y preventivas; las filas, no. */
+  exigirOperariosYPreventivas: boolean;
+};
+
+const HASH_SIMULACION = "simulacion-sin-contrasena";
+
 export class ConjuntoCargaMasivaService {
   constructor(
     private prisma: PrismaClient,
     private crearConjuntoConEstructura: CrearConjuntoConEstructura,
   ) {}
+
+  /**
+   * Si el servicio se construyó con el cliente de una transacción abierta
+   * (lote del MCP), escribe en ella; si no, abre la suya.
+   */
+  private enTransaccion<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    if (typeof (this.prisma as { $transaction?: unknown }).$transaction === "function") {
+      return this.prisma.$transaction(fn);
+    }
+    return fn(this.prisma as unknown as Prisma.TransactionClient);
+  }
 
   async cargar(
     empresaId: string,
@@ -108,27 +154,63 @@ export class ConjuntoCargaMasivaService {
     }
 
     const workbook = XLSX.read(file.buffer, { type: "buffer", cellDates: true });
-    const conjuntoRows = this.leerFilas(workbook, "Conjunto");
-    const horarioRows = this.leerFilas(workbook, "Horarios", false);
-    const ubicacionRows = this.leerFilas(workbook, "Ubicaciones");
-    const operarioRows = this.leerFilas(workbook, "Operarios");
-    const disponibilidadRows = this.leerFilas(
-      workbook,
-      "Disponibilidad operarios",
-      false,
-    );
-    const preventivaRows = this.leerFilas(workbook, "Preventivas");
-    const insumoRows = this.leerFilas(workbook, "Insumos preventivas", false);
-    const maquinariaRows = this.leerFilas(
-      workbook,
-      "Maquinaria preventivas",
-      false,
-    );
-    const herramientaRows = this.leerFilas(
-      workbook,
-      "Herramientas preventivas",
-      false,
-    );
+    const hojas: HojasCargaConjunto = {
+      Conjunto: this.leerFilas(workbook, "Conjunto"),
+      Horarios: this.leerFilas(workbook, "Horarios", false),
+      Ubicaciones: this.leerFilas(workbook, "Ubicaciones"),
+      Operarios: this.leerFilas(workbook, "Operarios"),
+      "Disponibilidad operarios": this.leerFilas(
+        workbook,
+        "Disponibilidad operarios",
+        false,
+      ),
+      Preventivas: this.leerFilas(workbook, "Preventivas"),
+      "Insumos preventivas": this.leerFilas(workbook, "Insumos preventivas", false),
+      "Maquinaria preventivas": this.leerFilas(
+        workbook,
+        "Maquinaria preventivas",
+        false,
+      ),
+      "Herramientas preventivas": this.leerFilas(
+        workbook,
+        "Herramientas preventivas",
+        false,
+      ),
+    };
+    return this.procesar(empresaId, hojas, { exigirOperariosYPreventivas: true });
+  }
+
+  /**
+   * La misma carga a partir de filas ya armadas (llaves = columnas de la
+   * plantilla): las mismas validaciones y la misma creación que el Excel. La
+   * usa el MCP, que la corre dentro de una transacción propia (simulación que
+   * se deshace, o ejecución de todo el lote).
+   */
+  async cargarDesdeFilas(
+    empresaId: string,
+    hojas: HojasCargaConjunto,
+    opciones: OpcionesCargaConjunto = {},
+  ) {
+    return this.procesar(empresaId, hojas, {
+      ...opciones,
+      exigirOperariosYPreventivas: false,
+    });
+  }
+
+  private async procesar(
+    empresaId: string,
+    hojas: HojasCargaConjunto,
+    opciones: OpcionesProcesamiento,
+  ) {
+    const conjuntoRows = hojas.Conjunto ?? [];
+    const horarioRows = hojas.Horarios ?? [];
+    const ubicacionRows = hojas.Ubicaciones ?? [];
+    const operarioRows = hojas.Operarios ?? [];
+    const disponibilidadRows = hojas["Disponibilidad operarios"] ?? [];
+    const preventivaRows = hojas.Preventivas ?? [];
+    const insumoRows = hojas["Insumos preventivas"] ?? [];
+    const maquinariaRows = hojas["Maquinaria preventivas"] ?? [];
+    const herramientaRows = hojas["Herramientas preventivas"] ?? [];
 
     if (conjuntoRows.length !== 1) {
       throw new Error("La hoja Conjunto debe contener exactamente una fila de datos.");
@@ -136,10 +218,10 @@ export class ConjuntoCargaMasivaService {
     if (!ubicacionRows.length) {
       throw new Error("La hoja Ubicaciones debe contener al menos una fila.");
     }
-    if (!operarioRows.length) {
+    if (opciones.exigirOperariosYPreventivas && !operarioRows.length) {
       throw new Error("La hoja Operarios debe contener al menos una fila.");
     }
-    if (!preventivaRows.length) {
+    if (opciones.exigirOperariosYPreventivas && !preventivaRows.length) {
       throw new Error("La hoja Preventivas debe contener al menos una fila.");
     }
 
@@ -191,6 +273,12 @@ export class ConjuntoCargaMasivaService {
       disponibilidadPorCedula,
       erroresEstrictos,
     );
+    const operariosExistentes = await this.validarOperariosExistentes(
+      empresaId,
+      opciones.operariosExistentesIds ?? [],
+      new Set(operariosParsed.map((item) => item.row.cedula)),
+      erroresEstrictos,
+    );
 
     const [insumosCatalogo, herramientasCatalogo] = await Promise.all([
       this.prisma.insumo.findMany({
@@ -222,7 +310,10 @@ export class ConjuntoCargaMasivaService {
       conjunto: { nit: conjuntoRow.nit, nombre: conjuntoRow.nombre },
       columnasEsperadas: PLANTILLA_CONJUNTO_COLUMNAS,
     };
-    if (erroresEstrictos.length) {
+    if (
+      erroresEstrictos.length ||
+      (opciones.estricto && erroresPreventivas.length)
+    ) {
       return {
         creado: false as const,
         ...baseResult,
@@ -233,12 +324,17 @@ export class ConjuntoCargaMasivaService {
 
     await Promise.all(
       operarioPlans.map(async (plan) => {
-        if (plan.mode === "CREATE_USER") {
-          plan.passwordHash = await bcrypt.hash(
-            plan.row.contrasena || plan.row.cedula,
-            10,
-          );
+        if (plan.mode !== "CREATE_USER") return;
+        if (opciones.simulacion) {
+          plan.passwordHash = HASH_SIMULACION;
+          return;
         }
+        const inicial =
+          plan.row.contrasena ||
+          (opciones.contrasenaAleatoria
+            ? randomBytes(24).toString("base64url")
+            : plan.row.cedula);
+        plan.passwordHash = await bcrypt.hash(inicial, 10);
       }),
     );
 
@@ -264,12 +360,13 @@ export class ConjuntoCargaMasivaService {
           (id) => !operarioPlans.some((operator) => operator.row.cedula === id),
         ),
     );
+    for (const id of operariosExistentes) referencedExisting.add(id);
     const allOperarios = new Set([
       ...operarioPlans.map((item) => item.row.cedula),
       ...referencedExisting,
     ]);
 
-    await this.prisma.$transaction(async (tx) => {
+    await this.enTransaccion(async (tx) => {
       for (const plan of operarioPlans) {
         await this.crearOperarioPlan(tx, empresaId, plan);
       }
@@ -308,7 +405,7 @@ export class ConjuntoCargaMasivaService {
           plan.row.frecuencia === Frecuencia.SEMANAL
             ? plan.row.diasSemana
             : [plan.row.diasSemana[0] ?? null];
-        await this.prisma.$transaction(async (tx) => {
+        await this.enTransaccion(async (tx) => {
           const service = new DefinicionTareaPreventivaService(this.prisma);
           for (const dia of dias) {
             await service.crearEnTransaccion(tx, {
@@ -349,6 +446,9 @@ export class ConjuntoCargaMasivaService {
           codigo: plan.codigo,
           motivo: this.motivoError(error),
         });
+        // Todo o nada: quien llama deshace la transacción; seguir escribiendo
+        // sobre una transacción con error solo daría fallos en cadena.
+        if (opciones.estricto) break;
       }
     }
 
@@ -698,6 +798,38 @@ export class ConjuntoCargaMasivaService {
       });
     }
     return plans;
+  }
+
+  /** Operarios ya creados que se vinculan sin tocar sus datos: deben ser de la empresa. */
+  private async validarOperariosExistentes(
+    empresaId: string,
+    ids: string[],
+    cedulasHoja: Set<string>,
+    errores: CargaError[],
+  ): Promise<string[]> {
+    const unicos = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+    if (!unicos.length) return [];
+    const encontrados = await this.prisma.operario.findMany({
+      where: { id: { in: unicos }, empresaId },
+      select: { id: true },
+    });
+    const validos = new Set(encontrados.map((item) => item.id));
+    unicos.forEach((id, index) => {
+      if (cedulasHoja.has(id)) {
+        errores.push({
+          fila: index + 2,
+          seccion: "Operarios",
+          motivo: "El operario aparece como nuevo y como existente a la vez",
+        });
+      } else if (!validos.has(id)) {
+        errores.push({
+          fila: index + 2,
+          seccion: "Operarios",
+          motivo: "El operario existente no pertenece a la empresa",
+        });
+      }
+    });
+    return unicos.filter((id) => validos.has(id) && !cedulasHoja.has(id));
   }
 
   private procesarRecursos(

@@ -3,7 +3,7 @@
 // Inventario de insumos y maquinaria para el MCP, sobre ConjuntoService e
 // InventarioActivoService (el mismo kardex y las mismas validaciones de la
 // app). El insumo siempre se valida contra la empresa y el conjunto.
-import type { PrismaClient } from "@prisma/client";
+import { TipoMaquinaria, type PrismaClient } from "@prisma/client";
 
 import { ConjuntoService } from "../services/ConjuntoServices";
 import { InventarioActivoService } from "../services/InventarioActivoService";
@@ -117,5 +117,35 @@ export async function listarMaquinaria(prisma: PrismaClient, ctx: ContextoAccion
       conjuntoPropietario: m.conjuntoPropietario?.nombre ?? null,
       enUsoEn: m.asignaciones?.[0]?.conjunto?.nombre ?? m.asignacionActual?.conjunto?.nombre ?? null,
     })),
+  };
+}
+
+/**
+ * Catalogo de la empresa para planear preventivas (nombres que acepta la
+ * carga de conjuntos): insumos y herramientas con su unidad, y los tipos de
+ * maquinaria. Sin existencias, costos ni prestamos.
+ */
+export async function catalogoRecursos(prisma: PrismaClient, ctx: ContextoAccion, params: { texto?: string }) {
+  await asegurarPermiso(prisma, ctx, "inventario.ver", "conjuntos.gestionar", "cronograma.publicar");
+  const texto = params.texto?.trim();
+  const filtroNombre = texto ? { nombre: { contains: texto, mode: "insensitive" as const } } : {};
+  const [insumos, herramientas] = await Promise.all([
+    prisma.insumo.findMany({
+      where: { empresaId: ctx.empresaId, conjuntoId: "", ...filtroNombre },
+      select: { id: true, nombre: true, unidad: true },
+      orderBy: [{ nombre: "asc" }, { unidad: "asc" }],
+      take: 400,
+    }),
+    prisma.herramienta.findMany({
+      where: { empresaId: ctx.empresaId, ...filtroNombre },
+      select: { nombre: true, unidad: true },
+      orderBy: [{ nombre: "asc" }, { unidad: "asc" }],
+      take: 400,
+    }),
+  ]);
+  return {
+    insumos: insumos.map((i) => ({ insumoId: i.id, nombre: i.nombre, unidad: i.unidad })),
+    herramientas: herramientas.map((h) => ({ nombre: h.nombre, unidad: h.unidad })),
+    tiposMaquinaria: Object.values(TipoMaquinaria),
   };
 }

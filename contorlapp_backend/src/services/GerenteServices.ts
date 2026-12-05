@@ -67,7 +67,11 @@ import {
 } from "../model/Conjunto";
 import { necesidadPublicSelect } from "../model/ConjuntoNecesidad";
 import { ConjuntoExcelTemplateService } from "./ConjuntoExcelTemplateService";
-import { ConjuntoCargaMasivaService } from "./ConjuntoCargaMasivaService";
+import {
+  ConjuntoCargaMasivaService,
+  type HojasCargaConjunto,
+  type OpcionesCargaConjunto,
+} from "./ConjuntoCargaMasivaService";
 import {
   aplicarCambioTareaEnRecursos,
   cancelarReservasDeTareas,
@@ -372,6 +376,17 @@ export class GerenteService {
     private readonly actor?: ActorAuditoria,
   ) {
     this.permissionService = new PermissionService(prisma);
+  }
+
+  /**
+   * Construido con el cliente de una transacción abierta (lote del MCP), el
+   * servicio escribe en ella; si no, abre la suya como siempre.
+   */
+  private enTransaccion<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    if (typeof (this.prisma as { $transaction?: unknown }).$transaction === "function") {
+      return this.prisma.$transaction(fn);
+    }
+    return fn(this.prisma as unknown as Prisma.TransactionClient);
   }
 
   /**
@@ -1190,7 +1205,7 @@ export class GerenteService {
 
     const hash = await bcrypt.hash(dto.contrasena, 10);
 
-    const creado = await this.prisma.$transaction(async (tx) => {
+    const creado = await this.enTransaccion(async (tx) => {
       const row = await tx.usuario.create({
         data: {
           id: dto.id,
@@ -1499,7 +1514,7 @@ export class GerenteService {
     if (usuario.rol !== Rol.supervisor)
       throw new Error("El usuario no tiene rol 'supervisor'.");
 
-    return this.prisma.$transaction(async (tx) => {
+    return this.enTransaccion(async (tx) => {
       const perfil = await tx.supervisor.create({
         data: {
           id: dto.Id,
@@ -2011,6 +2026,28 @@ export class GerenteService {
         nombre: item.usuario.nombre,
       })),
     });
+  }
+
+  /**
+   * Carga de un conjunto completo a partir de filas con las columnas de la
+   * plantilla (MCP). Construido con el cliente de una transacción, escribe en
+   * ella: quien llama decide si se confirma o se deshace.
+   */
+  async cargarConjuntoDesdeFilas(
+    hojas: HojasCargaConjunto,
+    opciones: OpcionesCargaConjunto = {},
+  ) {
+    const empresaId = await this.resolverEmpresaNit();
+    return new ConjuntoCargaMasivaService(
+      this.prisma,
+      (client, dto, currentEmpresaId, administradorId) =>
+        this.crearConjuntoConEstructura(
+          client,
+          dto,
+          currentEmpresaId,
+          administradorId,
+        ),
+    ).cargarDesdeFilas(empresaId, hojas, opciones);
   }
 
   async cargarConjuntoMasivo(
@@ -3585,7 +3622,10 @@ export class GerenteService {
     // =========================
     // TRANSACCIÃƒâ€œN
     // =========================
-    return this.prisma.$transaction(async (tx) => {
+    // Dentro de un lote (MCP) el servicio ya trae el cliente de la
+    // transacción del lote: las tareas anteriores del lote cuentan para el
+    // solape y el límite semanal, y un fallo deshace todo el lote.
+    return this.enTransaccion(async (tx) => {
       // Ã¢Å“â€¦ 0) Validar solape de operarios (bloque duro)
       if (dto.conjuntoId && operariosIds.length) {
         const choqueOperario = await tx.tarea.findFirst({
@@ -5708,7 +5748,7 @@ export class GerenteService {
     }
 
     const empresaId = await this.resolverEmpresaNit();
-    await this.prisma.$transaction(async (tx) => {
+    await this.enTransaccion(async (tx) => {
       const [conjuntos, admins] = await Promise.all([
         tx.conjunto.findMany({
           where: { nit: { in: reemplazos.map((r) => r.conjuntoId) }, empresaId },
@@ -5758,6 +5798,7 @@ export class GerenteService {
       }
 
       const quien = describirActor(this.actor);
+      const perfilesCreados = new Set<string>();
       for (const { conjuntoId, nuevoAdminId } of reemplazos) {
         const conjunto = conjuntoPorNit.get(conjuntoId)!;
         const admin = adminPorId.get(nuevoAdminId.toString())!;
@@ -5766,8 +5807,10 @@ export class GerenteService {
         // El formulario de creación guarda primero Usuario y luego asigna el
         // conjunto. Si ese usuario no tenía todavía fila Administrador, se
         // crea aquí para permitir asignar o reemplazar en una sola operación.
-        if (!admin.administrador) {
+        // Una sola vez aunque reciba varios conjuntos en este mismo cambio.
+        if (!admin.administrador && !perfilesCreados.has(admin.id)) {
           await tx.administrador.create({ data: { id: admin.id } });
+          perfilesCreados.add(admin.id);
         }
 
         await tx.conjunto.update({

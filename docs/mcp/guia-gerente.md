@@ -8,6 +8,10 @@ Puedes pedirle a tu asistente de IA cosas como:
 - "¿Qué insumos están por agotarse?"
 - "Pasa a Juan Pérez de Serramonte a Altavista."
 - "Crea estos 12 operarios y ponlos en las plazas vacantes de Torres del Parque."
+- "Carga estos 3 conjuntos con sus ubicaciones, zonas, operarios y preventivas" (por ejemplo, pegando la información de un Excel).
+- "Programa estas 20 correctivas para la próxima semana" o "Crea estas 40 preventivas en Altavista."
+- "Crea estos compromisos de la reunión de ayer" o "Cierra estos 15 compromisos con esta observación."
+- "Crea estos administradores y asígnales sus conjuntos."
 
 El asistente usa ControlApp **con tus permisos**, nunca más.
 
@@ -23,10 +27,12 @@ El asistente usa ControlApp **con tus permisos**, nunca más.
 
 - **Consultar** conjuntos, personal, plazas, asistencia, tareas, inventario, maquinaria, solicitudes, compromisos e indicadores.
 - **Cambiar** (si se lo permites) novedades de asistencia, movimientos de inventario y compromisos. También trasladar operarios, asignar o liberar plazas, crear operarios y conjuntos, y publicar cronogramas.
+  - **En lote:** cargar conjuntos completos (ubicaciones, zonas, áreas, horarios, operarios, preventivas con sus insumos y máquinas, administrador y supervisor), crear preventivas y correctivas, crear compromisos y registrar sus avances o cerrarlos, y crear administradores y supervisores.
+  - Un lote se revisa completo con las reglas de ControlApp: si una fila tiene un error, no se guarda ninguna y el asistente te dice cuál corregir.
   - Para lo que mueve personas o estructura, siempre te mostrará antes qué va a pasar y te pedirá que confirmes.
-  - Para publicar cronogramas y crear más de 10 operarios, además debes **aprobarlo en ControlApp** (te llega a la campanita y a Integraciones IA → "Pendientes de tu aprobación").
+  - Para publicar cronogramas y para los lotes grandes (más de 10 operarios, más de 3 conjuntos, más de 25 preventivas, más de 10 correctivas, etc.) o que reemplazan a un administrador, además debes **aprobarlo en ControlApp** (te llega a la campanita y a Integraciones IA → "Pendientes de tu aprobación").
 - **Nunca podrá** eliminar nada, cambiar permisos, roles ni contraseñas, ni ver cédulas, datos de salud, pagos, residentes o documentos. Eso se hace en ControlApp.
-- Los operarios que cree quedan sin contraseña utilizable. Para darles acceso, restablece su contraseña en ControlApp y entrégasela; al entrar deberán crear una nueva.
+- Los operarios, administradores y supervisores que cree quedan sin contraseña utilizable. Para darles acceso, restablece su contraseña en ControlApp y entrégasela; al entrar deberán crear una nueva.
 
 ## Buenas prácticas
 

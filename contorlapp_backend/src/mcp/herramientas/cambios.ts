@@ -38,7 +38,7 @@ function operacionRegistrada(nombre: string): OperacionConfirmable {
   return op;
 }
 
-async function previsualizar(ctx: ContextoHerramienta, nombre: string, params: unknown) {
+export async function previsualizar(ctx: ContextoHerramienta, nombre: string, params: unknown) {
   const vista = await crearConfirmacion(ctx.prisma, contextoConfirmacion(ctx), operacionRegistrada(nombre), params);
   return { datos: vista, resultado: "PREVIEW" as const, confirmacionId: vista.confirmacionId };
 }

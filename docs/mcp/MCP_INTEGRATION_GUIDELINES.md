@@ -33,7 +33,8 @@ Agrega esta tabla a la documentación del módulo (en `docs/<modulo>.md`) y a la
 2. **Herramienta** en `src/mcp/herramientas/` con `definirHerramienta`: entrada `z.object({...}).strict()`, ids de conjunto por NIT y personas por referencia (`ctx.refs`), descripción que explique cuándo usarla y qué confirmar. Nunca importes Prisma ni services.
 3. **Salida mínima**: proyecta solo lo necesario. Texto escrito por personas → `textoLibre_<campo>`. Nunca cédulas, salud, dirección, GPS, archivos, tokens.
 4. **Errores**: lanza errores con `status` y `code` (`errorAplicacion`); el ejecutor los traduce sin filtrar detalles técnicos.
-5. **Actualiza** la instantánea del catálogo en la prueba, esta guía si cambia un criterio, y `docs/mcp/arquitectura.md`.
+5. **Lotes**: para crear muchos registros, ejecuta los services con el cliente de la transacción (`simularEnTransaccion` para previsualizar, `ejecutarEnTransaccion` para confirmar, en `src/aplicacion/lotes.ts`); el service debe usar `enTransaccion` y no `this.prisma.$transaction`. Valida repetidos dentro del lote, devuelve errores por fila sin cédulas (`sinCedulas`) y define el umbral de aprobación en `UMBRALES_APROBACION`. Ver "Operaciones masivas" en `docs/mcp/arquitectura.md`.
+6. **Actualiza** la instantánea del catálogo en la prueba, esta guía si cambia un criterio, y `docs/mcp/arquitectura.md`.
 
 ## 4. Lista de verificación del PR
 

@@ -1,7 +1,7 @@
 // src/mcp/referencias.ts
 //
 // Referencias opacas para personas. El id de un usuario en ControlApp es su
-// cedula: por MCP nunca sale. Cada herramienta devuelve `op_...`/`sup_...`,
+// cedula: por MCP nunca sale. Cada herramienta devuelve `op_...`/`sup_...`/`adm_...`,
 // cifrado (AES-256-GCM) y ligado a la conexion: una referencia copiada de
 // otra conexion, alterada o inventada no resuelve.
 //
@@ -10,7 +10,7 @@
 // nunca comparten IV.
 import { createCipheriv, createDecipheriv, createHmac } from "crypto";
 
-export type TipoReferencia = "op" | "sup";
+export type TipoReferencia = "op" | "sup" | "adm";
 
 export class ErrorReferencia extends Error {
   status = 400;

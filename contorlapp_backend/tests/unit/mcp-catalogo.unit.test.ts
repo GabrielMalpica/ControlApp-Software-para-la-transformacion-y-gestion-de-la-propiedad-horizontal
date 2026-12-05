@@ -116,6 +116,18 @@ describe("catalogo de herramientas MCP", () => {
   "consultar_plan_esperanza|plan_esperanza:read|LECTURA",
   "previsualizar_guardado_plan_esperanza|plan_esperanza:write|ESCRITURA",
   "adjuntar_foto_plan_esperanza|plan_esperanza:write|ESCRITURA",
+  "consultar_estructura_conjunto|conjuntos:read|LECTURA",
+  "listar_catalogo_recursos|inventario:read|LECTURA",
+  "listar_administradores|personal:read|LECTURA",
+  "listar_preventivas|tareas:read|LECTURA",
+  "previsualizar_cargar_conjuntos|conjuntos:write|ESCRITURA",
+  "previsualizar_crear_preventivas|tareas:write|ESCRITURA",
+  "previsualizar_crear_correctivas|tareas:write|ESCRITURA",
+  "previsualizar_crear_compromisos|compromisos:write|ESCRITURA",
+  "previsualizar_seguimiento_compromisos|compromisos:write|ESCRITURA",
+  "previsualizar_crear_administradores|personal:write|ESCRITURA",
+  "previsualizar_asignar_administradores|personal:write|ESCRITURA",
+  "previsualizar_crear_supervisores|personal:write|ESCRITURA",
 ]
 `);
   });

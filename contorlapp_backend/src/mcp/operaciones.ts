@@ -3,14 +3,35 @@
 // Operaciones que se ejecutan con confirmar_operacion. Cada una delega en un
 // caso de uso de src/aplicacion (las mismas reglas que la app). Los
 // parametros guardados usan ids internos: nunca vuelven a la IA.
+import * as cargaConjuntos from "../aplicacion/cargaConjuntos";
+import * as compromisos from "../aplicacion/compromisos";
 import * as conjuntos from "../aplicacion/conjuntos";
+import * as correctivas from "../aplicacion/correctivas";
 import * as operacion from "../aplicacion/operacion";
 import * as personal from "../aplicacion/personal";
+import * as personalLote from "../aplicacion/personalLote";
 import * as planEsperanza from "../aplicacion/planEsperanza";
+import * as preventivas from "../aplicacion/preventivas";
 import type { OperacionConfirmable } from "./confirmaciones";
 
 /** A partir de este tamano, un lote de operarios necesita aprobacion en ControlApp. */
 export const LOTE_OPERARIOS_SIN_APROBACION = 10;
+
+/**
+ * Lotes grandes: por encima de estos tamanos la operacion espera la
+ * aprobacion del gerente DENTRO de ControlApp (docs/mcp/arquitectura.md).
+ */
+export const UMBRALES_APROBACION = {
+  conjuntos: 3,
+  operariosNuevosEnCarga: 10,
+  preventivas: 25,
+  correctivas: 10,
+  compromisosNuevos: 20,
+  avancesCompromisos: 10,
+  administradores: 10,
+  supervisores: 10,
+  asignacionesAdministrador: 10,
+} as const;
 
 const trasladarOperario: OperacionConfirmable<{ operarioId: string; conjuntoDestinoId: string }> = {
   nombre: "trasladar_operario",
@@ -95,8 +116,107 @@ const guardarPlanEsperanza: OperacionConfirmable<{ lotes: planEsperanza.LotePlan
   entidades: (p) => [...new Set(p.lotes.map((lote) => lote.conjuntoId))].map((id) => ({ tipo: "PlanEsperanzaCiclo", id })),
 };
 
+const cargarConjuntos: OperacionConfirmable<{ conjuntos: cargaConjuntos.ConjuntoCompletoLote[] }> = {
+  nombre: "cargar_conjuntos",
+  titulo: "Cargar conjuntos completos",
+  scope: "conjuntos:write",
+  requiereAprobacionHumana: (p) => cargaConjuntos.cargaRequiereAprobacion(p.conjuntos),
+  previsualizar: (prisma, ctx, p) => cargaConjuntos.previsualizarCargaConjuntos(prisma, ctx, p.conjuntos),
+  ejecutar: (prisma, ctx, p) => cargaConjuntos.cargarConjuntos(prisma, ctx, p.conjuntos),
+  entidades: (p) => p.conjuntos.map((c) => ({ tipo: "Conjunto", id: c.nit })),
+};
+
+const crearPreventivas: OperacionConfirmable<{ filas: preventivas.PreventivaLote[] }> = {
+  nombre: "crear_preventivas",
+  titulo: "Crear preventivas",
+  scope: "tareas:write",
+  requiereAprobacionHumana: (p) => p.filas.length > UMBRALES_APROBACION.preventivas,
+  previsualizar: (prisma, ctx, p) => preventivas.previsualizarCrearPreventivas(prisma, ctx, p.filas),
+  ejecutar: (prisma, ctx, p) => preventivas.crearPreventivas(prisma, ctx, p.filas),
+  entidades: (p) => [...new Set(p.filas.map((f) => f.conjuntoId))].map((id) => ({ tipo: "Conjunto", id })),
+};
+
+const crearCorrectivas: OperacionConfirmable<{ filas: correctivas.CorrectivaLote[] }> = {
+  nombre: "crear_correctivas",
+  titulo: "Programar actividades correctivas",
+  scope: "tareas:write",
+  requiereAprobacionHumana: (p) => p.filas.length > UMBRALES_APROBACION.correctivas,
+  previsualizar: (prisma, ctx, p) => correctivas.previsualizarCrearCorrectivas(prisma, ctx, p.filas),
+  ejecutar: (prisma, ctx, p) => correctivas.crearCorrectivas(prisma, ctx, p.filas),
+  entidades: (p) => [...new Set(p.filas.map((f) => f.conjuntoId))].map((id) => ({ tipo: "Conjunto", id })),
+};
+
+const crearCompromisos: OperacionConfirmable<{ filas: compromisos.NuevoCompromisoMcp[] }> = {
+  nombre: "crear_compromisos",
+  titulo: "Crear compromisos",
+  scope: "compromisos:write",
+  requiereAprobacionHumana: (p) => p.filas.length > UMBRALES_APROBACION.compromisosNuevos,
+  previsualizar: (prisma, ctx, p) => compromisos.previsualizarCrearCompromisos(prisma, ctx, p.filas),
+  ejecutar: (prisma, ctx, p) => compromisos.crearCompromisos(prisma, ctx, p.filas),
+  entidades: (_p, r) =>
+    ((r as { compromisoIds?: number[] } | null)?.compromisoIds ?? []).map((id) => ({ tipo: "CompromisoConjunto", id })),
+};
+
+const seguimientoCompromisos: OperacionConfirmable<{ filas: compromisos.SeguimientoCompromisoMcp[] }> = {
+  nombre: "seguimiento_compromisos",
+  titulo: "Registrar avance o cerrar compromisos",
+  scope: "compromisos:write",
+  // Cerrar no se deshace: muchos cierres a la vez, con aprobacion en la app.
+  requiereAprobacionHumana: (p) => p.filas.length > UMBRALES_APROBACION.avancesCompromisos,
+  previsualizar: (prisma, ctx, p) => compromisos.previsualizarSeguimientoCompromisos(prisma, ctx, p.filas),
+  ejecutar: (prisma, ctx, p) => compromisos.registrarSeguimientoCompromisos(prisma, ctx, p.filas),
+  entidades: (p) => p.filas.map((f) => ({ tipo: "CompromisoConjunto", id: f.compromisoId })),
+};
+
+const crearAdministradores: OperacionConfirmable<{ filas: personalLote.NuevoAdministradorMcp[] }> = {
+  nombre: "crear_administradores",
+  titulo: "Crear administradores",
+  scope: "personal:write",
+  requiereAprobacionHumana: (p) =>
+    p.filas.length > UMBRALES_APROBACION.administradores || p.filas.some((f) => f.reemplazar),
+  previsualizar: (prisma, ctx, p) => personalLote.previsualizarCrearAdministradores(prisma, ctx, p.filas),
+  ejecutar: (prisma, ctx, p) => personalLote.crearAdministradores(prisma, ctx, p.filas),
+  entidades: (p) => p.filas.map((f) => ({ tipo: "Usuario", id: f.cedula })),
+};
+
+const asignarAdministradores: OperacionConfirmable<{ filas: personalLote.AsignacionAdministrador[] }> = {
+  nombre: "asignar_administradores",
+  titulo: "Asignar administradores a conjuntos",
+  scope: "personal:write",
+  // Reemplazar deja al administrador anterior sin ver el conjunto.
+  requiereAprobacionHumana: (p) =>
+    p.filas.length > UMBRALES_APROBACION.asignacionesAdministrador || p.filas.some((f) => f.reemplazar),
+  previsualizar: (prisma, ctx, p) => personalLote.previsualizarAsignarAdministradores(prisma, ctx, p.filas),
+  ejecutar: (prisma, ctx, p) => personalLote.asignarAdministradores(prisma, ctx, p.filas),
+  entidades: (p) => p.filas.map((f) => ({ tipo: "Conjunto", id: f.conjuntoId })),
+};
+
+const crearSupervisores: OperacionConfirmable<{ filas: personalLote.NuevoSupervisorMcp[] }> = {
+  nombre: "crear_supervisores",
+  titulo: "Crear supervisores",
+  scope: "personal:write",
+  requiereAprobacionHumana: (p) => p.filas.length > UMBRALES_APROBACION.supervisores,
+  previsualizar: (prisma, ctx, p) => personalLote.previsualizarCrearSupervisores(prisma, ctx, p.filas),
+  ejecutar: (prisma, ctx, p) => personalLote.crearSupervisores(prisma, ctx, p.filas),
+  entidades: (p) => p.filas.map((f) => ({ tipo: "Usuario", id: f.cedula })),
+};
+
 export const OPERACIONES_CONFIRMABLES: ReadonlyMap<string, OperacionConfirmable> = new Map(
-  [trasladarOperario, asignarPlaza, liberarPlaza, crearOperarios, crearConjunto, publicarCronograma, guardarPlanEsperanza].map(
-    (op) => [op.nombre, op as OperacionConfirmable],
-  ),
+  [
+    trasladarOperario,
+    asignarPlaza,
+    liberarPlaza,
+    crearOperarios,
+    crearConjunto,
+    publicarCronograma,
+    guardarPlanEsperanza,
+    cargarConjuntos,
+    crearPreventivas,
+    crearCorrectivas,
+    crearCompromisos,
+    seguimientoCompromisos,
+    crearAdministradores,
+    asignarAdministradores,
+    crearSupervisores,
+  ].map((op) => [op.nombre, op as OperacionConfirmable]),
 );

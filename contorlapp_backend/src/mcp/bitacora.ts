@@ -11,7 +11,7 @@ import { NotificacionService } from "../services/NotificacionService";
 import { hashCanonico } from "./confirmaciones";
 import { invalidarEstadoMcp } from "./estado";
 
-const CAMPOS_REDACTADOS = new Set(["cedula", "telefono", "correo", "contrasena", "token", "fechaNacimiento"]);
+const CAMPOS_REDACTADOS = new Set(["cedula", "operarioCedulas", "telefono", "correo", "contrasena", "token", "fechaNacimiento"]);
 const LIMITE_TEXTO = 200;
 
 export type RegistroInvocacion = {

@@ -6,10 +6,16 @@
 // docs/mcp/MCP_INTEGRATION_GUIDELINES.md.
 import { herramientasCambio } from "./herramientas/cambios";
 import { herramientasConsulta } from "./herramientas/consultas";
+import { herramientasMasivas } from "./herramientas/masivas";
 import { herramientasPlanEsperanza } from "./herramientas/planEsperanza";
 import type { DefinicionHerramienta } from "./herramientas/tipos";
 
-export const HERRAMIENTAS: DefinicionHerramienta[] = [...herramientasConsulta, ...herramientasCambio, ...herramientasPlanEsperanza];
+export const HERRAMIENTAS: DefinicionHerramienta[] = [
+  ...herramientasConsulta,
+  ...herramientasCambio,
+  ...herramientasPlanEsperanza,
+  ...herramientasMasivas,
+];
 
 /**
  * Nombres que nunca deben existir como herramientas: eliminar, cambiar
@@ -29,17 +35,37 @@ export type DecisionModulo = { expuesto: boolean; motivo: string };
 
 /** Modulos del catalogo de permisos de la app (PermissionService) y su decision MCP. */
 export const DECISIONES_POR_MODULO: Record<string, DecisionModulo> = {
-  tareas: { expuesto: true, motivo: "Solo lectura. Crear correctivas tiene reglas de reemplazo en el controller; se expondrá cuando vivan en un servicio." },
+  tareas: {
+    expuesto: true,
+    motivo:
+      "Lectura, y creación en lote de preventivas y correctivas con confirmación (las mismas reglas de la app: lugar, festivos, disponibilidad, límite semanal y choques). Las correctivas que reemplazan tareas, editar, eliminar y cerrar tareas quedan en la app.",
+  },
   cronograma: { expuesto: true, motivo: "Estado y publicación (alto riesgo, con aprobación en la app). Editar el borrador sigue en la app." },
   solicitudes: { expuesto: true, motivo: "Solo lectura de solicitudes de insumos; aprobar mueve inventario y queda en la app." },
   inventario: { expuesto: true, motivo: "Lectura, insumos bajos y movimientos de entrada/consumo." },
   maquinaria: { expuesto: true, motivo: "Solo lectura del estado; no hay regla de dominio de 'necesita mantenimiento'." },
-  herramientas: { expuesto: false, motivo: "Pendiente: misma decisión que maquinaria cuando se pida." },
+  herramientas: {
+    expuesto: false,
+    motivo:
+      "Solo los nombres del catálogo salen en listar_catalogo_recursos (para planear preventivas). Existencias, préstamos y estados quedan en la app.",
+  },
   empresa: { expuesto: false, motivo: "Configuración de la empresa: solo en la app." },
-  usuarios: { expuesto: true, motivo: "Solo operarios (crear, plazas, traslados) con confirmación. Roles, gerentes, permisos y contraseñas nunca. La planilla de personal y la hoja de vida (cédula, EPS, ARL, caja de compensación, contacto de emergencia, dirección, tallas, vacaciones) quedan solo en la app." },
-  conjuntos: { expuesto: true, motivo: "Lectura y creación con confirmación. Editar y eliminar quedan en la app." },
+  usuarios: {
+    expuesto: true,
+    motivo:
+      "Crear operarios, supervisores y administradores (en lote), asignar administradores a conjuntos, plazas y traslados, siempre con confirmación. Roles, gerentes, jefes de operaciones, permisos y contraseñas nunca. La planilla de personal y la hoja de vida (cédula, EPS, ARL, caja de compensación, contacto de emergencia, dirección, tallas, vacaciones) quedan solo en la app.",
+  },
+  conjuntos: {
+    expuesto: true,
+    motivo:
+      "Lectura y creación con confirmación, también en lote con su estructura, operarios y preventivas (la misma carga de la plantilla de Excel). Valor del contrato, mapa, editar y eliminar quedan en la app.",
+  },
   mapa_areas: { expuesto: false, motivo: "Planos y archivos: solo en la app." },
-  compromisos: { expuesto: true, motivo: "Lectura y creación." },
+  compromisos: {
+    expuesto: true,
+    motivo:
+      "Lectura, creación y registro de avances o cierres (también en lote, con confirmación). Las fotos de evidencia y eliminar quedan en la app.",
+  },
   reportes: { expuesto: true, motivo: "Indicadores de tareas. El PDF detallado queda en la app (costo y datos internos)." },
   cumpleanos: { expuesto: false, motivo: "Dato personal sin valor operativo para la IA." },
   residentes: { expuesto: false, motivo: "Datos personales de residentes: nunca por MCP." },

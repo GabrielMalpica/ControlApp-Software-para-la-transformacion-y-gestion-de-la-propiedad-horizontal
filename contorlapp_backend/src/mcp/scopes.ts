@@ -16,11 +16,12 @@ export type DefinicionScope = {
 
 export const CATALOGO_SCOPES: DefinicionScope[] = [
   { scope: "conjuntos:read", titulo: "Ver conjuntos", descripcion: "Conjuntos, horarios y ubicaciones.", nivel: "lectura" },
-  { scope: "conjuntos:write", titulo: "Crear conjuntos", descripcion: "Crear conjuntos con su estructura (nunca eliminarlos).", nivel: "escritura", incluye: ["conjuntos:read"] },
+  { scope: "conjuntos:write", titulo: "Crear conjuntos", descripcion: "Crear conjuntos con su estructura, y cargar varios conjuntos completos (ubicaciones, zonas, áreas, operarios y preventivas) con confirmación. Nunca eliminarlos.", nivel: "escritura", incluye: ["conjuntos:read"] },
   { scope: "personal:read", titulo: "Ver personal", descripcion: "Operarios y supervisores: nombre, conjunto, plaza y funciones (sin cédulas ni datos de salud).", nivel: "lectura" },
   { scope: "personal:pii", titulo: "Ver datos de contacto", descripcion: "Teléfono y correo del personal.", nivel: "lectura", incluye: ["personal:read"] },
-  { scope: "personal:write", titulo: "Gestionar personal", descripcion: "Crear operarios, asignar o liberar plazas y trasladar operarios (siempre con confirmación).", nivel: "escritura", incluye: ["personal:read"] },
+  { scope: "personal:write", titulo: "Gestionar personal", descripcion: "Crear operarios, supervisores y administradores, asignar administradores a conjuntos, asignar o liberar plazas y trasladar operarios (siempre con confirmación). Nunca roles, permisos ni contraseñas.", nivel: "escritura", incluye: ["personal:read"] },
   { scope: "tareas:read", titulo: "Ver tareas", descripcion: "Tareas del cronograma publicado y su estado.", nivel: "lectura" },
+  { scope: "tareas:write", titulo: "Crear tareas", descripcion: "Crear preventivas y actividades correctivas en lote (siempre con confirmación). Nunca eliminarlas.", nivel: "escritura", incluye: ["tareas:read", "cronograma:read"] },
   { scope: "cronograma:read", titulo: "Ver cronogramas", descripcion: "Estado del borrador y del cronograma publicado.", nivel: "lectura" },
   { scope: "cronograma:publicar", titulo: "Publicar cronogramas", descripcion: "Publicar el cronograma de un mes. Requiere tu aprobación dentro de ControlApp.", nivel: "alto_riesgo", incluye: ["cronograma:read"] },
   { scope: "asistencia:read", titulo: "Ver asistencia", descripcion: "Asistencia diaria y mensual, faltas y novedades.", nivel: "lectura" },
@@ -30,7 +31,7 @@ export const CATALOGO_SCOPES: DefinicionScope[] = [
   { scope: "recursos:read", titulo: "Ver maquinaria", descripcion: "Maquinaria y su estado.", nivel: "lectura" },
   { scope: "solicitudes:read", titulo: "Ver solicitudes", descripcion: "Solicitudes de insumos pendientes.", nivel: "lectura" },
   { scope: "compromisos:read", titulo: "Ver compromisos", descripcion: "Compromisos y PQRS por conjunto.", nivel: "lectura" },
-  { scope: "compromisos:write", titulo: "Crear compromisos", descripcion: "Crear compromisos de un conjunto.", nivel: "escritura", incluye: ["compromisos:read"] },
+  { scope: "compromisos:write", titulo: "Gestionar compromisos", descripcion: "Crear compromisos y registrar su avance o cerrarlos, también en lote (con confirmación).", nivel: "escritura", incluye: ["compromisos:read"] },
   { scope: "reportes:read", titulo: "Ver indicadores", descripcion: "Indicadores de tareas por periodo.", nivel: "lectura" },
   { scope: "plan_esperanza:read", titulo: "Consultar Plan Esperanza", descripcion: "Cronología contractual, fases y progreso de los conjuntos en alcance.", nivel: "lectura" },
   { scope: "plan_esperanza:write", titulo: "Actualizar Plan Esperanza", descripcion: "Guardar evaluaciones y evidencias con confirmación del gerente.", nivel: "escritura", incluye: ["plan_esperanza:read"] },
