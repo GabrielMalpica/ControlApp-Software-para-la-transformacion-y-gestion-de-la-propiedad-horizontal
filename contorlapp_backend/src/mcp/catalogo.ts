@@ -7,6 +7,7 @@
 import { herramientasCambio } from "./herramientas/cambios";
 import { herramientasConsulta } from "./herramientas/consultas";
 import { herramientasMasivas } from "./herramientas/masivas";
+import { herramientasModulos } from "./herramientas/modulos";
 import { herramientasPlanEsperanza } from "./herramientas/planEsperanza";
 import type { DefinicionHerramienta } from "./herramientas/tipos";
 
@@ -15,6 +16,7 @@ export const HERRAMIENTAS: DefinicionHerramienta[] = [
   ...herramientasCambio,
   ...herramientasPlanEsperanza,
   ...herramientasMasivas,
+  ...herramientasModulos,
 ];
 
 /**
@@ -53,7 +55,7 @@ export const DECISIONES_POR_MODULO: Record<string, DecisionModulo> = {
   usuarios: {
     expuesto: true,
     motivo:
-      "Crear operarios, supervisores y administradores (en lote), asignar administradores a conjuntos, plazas y traslados, siempre con confirmación. Roles, gerentes, jefes de operaciones, permisos y contraseñas nunca. La planilla de personal y la hoja de vida (cédula, EPS, ARL, caja de compensación, contacto de emergencia, dirección, tallas, vacaciones) quedan solo en la app.",
+      "Crear operarios, supervisores y administradores (en lote), asignar administradores a conjuntos, plazas y traslados, siempre con confirmación. La hoja de vida de operarios se crea o actualiza en lote con un scope aparte (personal:hoja_vida, opcional): la IA escribe los valores pero nunca los lee de vuelta (el impacto solo nombra los campos) y la bitácora los redacta. Roles, gerentes, jefes de operaciones, estado activo, permisos y contraseñas nunca; la planilla de personal queda solo en la app.",
   },
   conjuntos: {
     expuesto: true,
@@ -83,15 +85,23 @@ export const DECISIONES_POR_MODULO: Record<string, DecisionModulo> = {
     motivo: "Llevan fotos de campo y su clasificación decide cargos y seguridad: quedan en la app. Candidato futuro: lectura de novedades abiertas.",
   },
   piscinas: {
-    expuesto: false,
+    expuesto: true,
     motivo:
-      "Dosis, autorizaciones químicas y reaperturas tienen consecuencias sanitarias y exigen responsable humano en la app. Candidato futuro: lectura del estado y alertas (docs/piscinas.md).",
+      "Consulta completa y configuración/operación en lote con confirmación (los mismos services de la app). Lo sanitario (rangos, validar productos y fórmulas, volumen, mediciones, tratamientos, descartar alertas, reabrir, laboratorio favorable) espera además la aprobación del gerente en ControlApp. Informes PDF, fotos y quitar incompatibilidades quedan en la app (docs/piscinas.md).",
   },
-  cotizaciones: { expuesto: false, motivo: "Precios, impuestos y aprobaciones comerciales son dinero: bloqueado (docs/comercial.md)." },
-  comercial: { expuesto: false, motivo: "Configuración tributaria y de catálogo: solo en la app (dinero)." },
-  ordenes_servicio: {
-    expuesto: false,
+  cotizaciones: {
+    expuesto: true,
     motivo:
-      "Mueven personas y tareas con alcance contratado, y la facturación es dinero. Candidato futuro: lectura de órdenes programadas sin valores (docs/comercial.md).",
+      "Consulta y trámite en lote con confirmación; el servidor calcula AIU, IVA y totales. Registrar la respuesta del cliente y anular esperan la aprobación del gerente en ControlApp. Enlace público (token), PDF y adjuntos quedan en la app (docs/comercial.md).",
+  },
+  comercial: {
+    expuesto: true,
+    motivo:
+      "Configuración en lote con confirmación (líneas, tratamientos, catálogo, clientes). Validar un tratamiento tributario espera la aprobación del gerente en ControlApp; costos y márgenes solo con el scope opcional comercial:costos. Logos en la app.",
+  },
+  ordenes_servicio: {
+    expuesto: true,
+    motivo:
+      "Programación, recursos, verificación, cierre y facturación externa en lote con confirmación; trabajadores por referencia. Cancelar, verificar, cerrar, entregas aceptadas, aceptar cruces y registrar facturas esperan la aprobación del gerente en ControlApp. Evidencias y PDF en la app (docs/comercial.md).",
   },
 };

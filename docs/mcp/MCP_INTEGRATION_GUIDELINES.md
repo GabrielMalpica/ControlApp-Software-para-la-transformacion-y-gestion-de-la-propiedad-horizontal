@@ -25,7 +25,9 @@ Agrega esta tabla a la documentación del módulo (en `docs/<modulo>.md`) y a la
 - **ESCRITURA directa**: cambio acotado, reversible por otro cambio normal (una novedad, un movimiento de inventario). La herramienta pide confirmar en su descripción; si reemplaza datos, márcala `destructiva`.
 - **Previsualizar + confirmar**: mueve personas, cambia estructura, afecta cronogramas o varias entidades. Implementa `previsualizar(...)` (sin escribir, impacto determinista) y `ejecutar(...)` en `src/aplicacion`, y registra la operación en `src/mcp/operaciones.ts`.
 - **ALTO_RIESGO** (`requiereAprobacionHumana`): lo ven muchas personas, es difícil de deshacer o es masivo (publicar, lotes grandes).
-- **Bloqueado**: eliminar, permisos/roles/credenciales, dinero, datos sensibles, acciones presenciales (QR), descargas de archivos. No se crea la herramienta. Los patrones prohibidos están en `PATRONES_PROHIBIDOS`.
+- **Bloqueado**: eliminar, permisos/roles/credenciales, mover dinero (pagos, cobros, mora, puntos), leer datos sensibles, acciones presenciales (QR), descargas de archivos. No se crea la herramienta. Los patrones prohibidos están en `PATRONES_PROHIBIDOS`.
+  - Documentos con valores (cotizaciones, órdenes) no mueven dinero: se exponen si el servidor calcula los valores y lo contractual o contable espera aprobación en la app.
+  - Datos sensibles pueden **escribirse** con un scope opt-in si nunca vuelven a la IA (hoja de vida): impacto con nombres de campo, bitácora redactada.
 
 ## 3. Reglas de implementación
 
@@ -34,7 +36,8 @@ Agrega esta tabla a la documentación del módulo (en `docs/<modulo>.md`) y a la
 3. **Salida mínima**: proyecta solo lo necesario. Texto escrito por personas → `textoLibre_<campo>`. Nunca cédulas, salud, dirección, GPS, archivos, tokens.
 4. **Errores**: lanza errores con `status` y `code` (`errorAplicacion`); el ejecutor los traduce sin filtrar detalles técnicos.
 5. **Lotes**: para crear muchos registros, ejecuta los services con el cliente de la transacción (`simularEnTransaccion` para previsualizar, `ejecutarEnTransaccion` para confirmar, en `src/aplicacion/lotes.ts`); el service debe usar `enTransaccion` y no `this.prisma.$transaction`. Valida repetidos dentro del lote, devuelve errores por fila sin cédulas (`sinCedulas`) y define el umbral de aprobación en `UMBRALES_APROBACION`. Ver "Operaciones masivas" en `docs/mcp/arquitectura.md`.
-6. **Actualiza** la instantánea del catálogo en la prueba, esta guía si cambia un criterio, y `docs/mcp/arquitectura.md`.
+6. **Módulos con muchos pasos**: en vez de una herramienta por paso, un lote de acciones con `src/aplicacion/accionesLote.ts` (permisos y `sensible` por acción, alias `@x`). La descripción de cada acción no puede llevar ids de lo que crea el mismo lote: la secuencia no se deshace y el impacto cambiaría al confirmar. Si la entrada reutiliza DTO con fechas, pásala por `paraMcp`. Las salidas de services van por `minimizarSalida`. Ofrece una consulta `guia` para que el agente sepa qué falta y en qué orden.
+7. **Actualiza** la instantánea del catálogo en la prueba, esta guía si cambia un criterio, y `docs/mcp/arquitectura.md`.
 
 ## 4. Lista de verificación del PR
 

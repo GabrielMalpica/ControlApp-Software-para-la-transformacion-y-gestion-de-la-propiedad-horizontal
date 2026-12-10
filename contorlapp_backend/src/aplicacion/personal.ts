@@ -16,12 +16,12 @@ import { GerenteService } from "../services/GerenteServices";
 import { actorAuditoria, errorAplicacion, noEncontrado, type ContextoAccion } from "./contexto";
 import { asegurarPermiso, conjuntoAccesible, operarioDeEmpresa } from "./politicas";
 
-const FUNCIONES = ["TODERO", "SALVAVIDAS", "ASEO", "PISCINERO", "JARDINERO"] as const;
+export const FUNCIONES = ["TODERO", "SALVAVIDAS", "ASEO", "PISCINERO", "JARDINERO"] as const;
 const LIMITE_LISTADO = 200;
 /** Estados de actividad que pasan al nuevo titular (docs/categorias-perfiles-operativos.md). */
 const ESTADOS_PENDIENTES = [EstadoTarea.ASIGNADA, EstadoTarea.PENDIENTE_REPROGRAMACION];
 
-function ultimosDigitos(cedula: string): string {
+export function ultimosDigitos(cedula: string): string {
   return `…${cedula.slice(-4)}`;
 }
 
@@ -328,7 +328,7 @@ export const NuevoOperarioMcpDTO = z
 
 export type NuevoOperarioMcp = z.infer<typeof NuevoOperarioMcpDTO>;
 
-function payloadUsuario(dto: NuevoOperarioMcp, contrasena: string) {
+export function payloadUsuario(dto: NuevoOperarioMcp, contrasena: string) {
   return {
     id: dto.cedula,
     nombre: dto.nombre,
@@ -342,7 +342,7 @@ function payloadUsuario(dto: NuevoOperarioMcp, contrasena: string) {
   };
 }
 
-function payloadOperario(dto: NuevoOperarioMcp) {
+export function payloadOperario(dto: NuevoOperarioMcp) {
   return {
     Id: dto.cedula,
     funciones: dto.funciones,
@@ -361,7 +361,7 @@ function primerError(resultado: { success: boolean; error?: z.ZodError }): strin
 }
 
 /** Valida una fila sin escribir nada. Devuelve el motivo o null. */
-async function validarNuevoOperario(
+export async function validarNuevoOperario(
   prisma: PrismaClient,
   ctx: ContextoAccion,
   dto: NuevoOperarioMcp,
@@ -492,5 +492,6 @@ export async function crearOperarios(prisma: PrismaClient, ctx: ContextoAccion, 
       );
     }
   }
-  return { creados };
+  // Por id (cédula) para que la herramienta los devuelva como referencias op_: nunca la cédula.
+  return { creados: creados.length, operarios: creados.map((operarioId) => ({ operarioId })) };
 }

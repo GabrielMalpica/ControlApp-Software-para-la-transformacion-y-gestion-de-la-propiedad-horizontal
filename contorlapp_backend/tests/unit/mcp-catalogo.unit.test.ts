@@ -47,6 +47,20 @@ describe("catalogo de herramientas MCP", () => {
     }
   });
 
+  test("toda entrada se puede publicar como JSON Schema (sin fechas Date ni transformaciones)", () => {
+    // El SDK convierte cada entrada al listar herramientas: si una falla, el
+    // cliente no ve ninguna. Las fechas de los DTO pasan por paraMcp.
+    for (const h of HERRAMIENTAS) {
+      let error: string | null = null;
+      try {
+        (h.entrada as any)["~standard"].jsonSchema.input({ target: "draft-2020-12" });
+      } catch (e) {
+        error = (e as Error).message;
+      }
+      expect({ h: h.nombre, error }).toEqual({ h: h.nombre, error: null });
+    }
+  });
+
   test("lo que no es lectura nunca se marca como solo lectura salvo las previsualizaciones", () => {
     for (const h of HERRAMIENTAS) {
       if (h.riesgo !== "LECTURA" && !h.nombre.startsWith("previsualizar_")) {
@@ -128,6 +142,14 @@ describe("catalogo de herramientas MCP", () => {
   "previsualizar_crear_administradores|personal:write|ESCRITURA",
   "previsualizar_asignar_administradores|personal:write|ESCRITURA",
   "previsualizar_crear_supervisores|personal:write|ESCRITURA",
+  "consultar_comercial|comercial:read|LECTURA",
+  "previsualizar_configuracion_comercial|comercial:write|ESCRITURA",
+  "previsualizar_cotizaciones|comercial:write|ESCRITURA",
+  "previsualizar_ordenes_servicio|comercial:write|ESCRITURA",
+  "consultar_piscinas|piscinas:read|LECTURA",
+  "previsualizar_configuracion_piscinas|piscinas:write|ESCRITURA",
+  "previsualizar_operacion_piscinas|piscinas:write|ESCRITURA",
+  "previsualizar_hoja_vida_operarios|personal:hoja_vida|ESCRITURA",
 ]
 `);
   });

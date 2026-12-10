@@ -442,6 +442,6 @@ Cada punto se prueba de forma automática; que la pantalla cargue no cuenta como
 - **Dinero**: `src/utils/dineroCop.ts`, redondeo al peso por componente. El caso 125.878 da 140.858.
 - **Documentos**: `src/utils/documentoIdentidad.ts` normaliza NIT y cédula.
 - **Tablas nuevas**: `ClienteComercial`, `NovedadOperativa`, `Proveedor` y `ConsecutivoDocumento`. Los servicios y pantallas de las tres primeras llegan en las fases que las usan: 2B, 4A/4B y 4B.
-- **Permisos**: `piscinas.*`, `cotizaciones.*`, `comercial.configurar` y `ordenes_servicio.*`, con su decisión MCP (no expuestos) y su espejo en la app.
+- **Permisos**: `piscinas.*`, `cotizaciones.*`, `comercial.configurar` y `ordenes_servicio.*`, con su decisión MCP (no expuestos en la fase 1; expuestos el 2026-12-10, ver `docs/mcp/arquitectura.md`) y su espejo en la app.
 - **Auditoría**: módulos `PISCINAS`, `COMERCIAL` y `OPERACION`.
 - **Tareas programadas**: ya existen en `src/services/TareasProgramadasModulos.ts`. Corren cada hora con `pg_try_advisory_xact_lock` y avisan de cotizaciones por vencer o sin respuesta y de mediciones obligatorias vencidas, sin repetir avisos. Se apagan con `MODULOS_TAREAS_ENABLED=false`.

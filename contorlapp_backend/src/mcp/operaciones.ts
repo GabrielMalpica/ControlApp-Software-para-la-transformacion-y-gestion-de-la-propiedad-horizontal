@@ -3,13 +3,17 @@
 // Operaciones que se ejecutan con confirmar_operacion. Cada una delega en un
 // caso de uso de src/aplicacion (las mismas reglas que la app). Los
 // parametros guardados usan ids internos: nunca vuelven a la IA.
+import { loteEsSensible, type AccionDeLote } from "../aplicacion/accionesLote";
 import * as cargaConjuntos from "../aplicacion/cargaConjuntos";
+import * as comercial from "../aplicacion/comercial";
 import * as compromisos from "../aplicacion/compromisos";
 import * as conjuntos from "../aplicacion/conjuntos";
 import * as correctivas from "../aplicacion/correctivas";
+import * as hojaVida from "../aplicacion/hojaVida";
 import * as operacion from "../aplicacion/operacion";
 import * as personal from "../aplicacion/personal";
 import * as personalLote from "../aplicacion/personalLote";
+import * as piscinas from "../aplicacion/piscinas";
 import * as planEsperanza from "../aplicacion/planEsperanza";
 import * as preventivas from "../aplicacion/preventivas";
 import type { OperacionConfirmable } from "./confirmaciones";
@@ -31,6 +35,10 @@ export const UMBRALES_APROBACION = {
   administradores: 10,
   supervisores: 10,
   asignacionesAdministrador: 10,
+  /** Acciones de Cotizaciones/órdenes o Piscinas en un lote (las sensibles siempre piden aprobación). */
+  accionesModulo: 25,
+  /** Filas de hoja de vida (un retiro siempre pide aprobación). */
+  hojaVida: 10,
 } as const;
 
 const trasladarOperario: OperacionConfirmable<{ operarioId: string; conjuntoDestinoId: string }> = {
@@ -201,6 +209,60 @@ const crearSupervisores: OperacionConfirmable<{ filas: personalLote.NuevoSupervi
   entidades: (p) => p.filas.map((f) => ({ tipo: "Usuario", id: f.cedula })),
 };
 
+/* --------------------- Cotizaciones, órdenes y Piscinas ---------------------- */
+
+type LoteAcciones = { acciones: AccionDeLote[] };
+
+function entidadesDeLote(tipo: string) {
+  return (_p: LoteAcciones, resultado: unknown) =>
+    ((resultado as { resultados?: Array<{ accion: string; id?: number | string }> })?.resultados ?? [])
+      .filter((r) => r.id !== undefined)
+      .map((r) => ({ tipo: `${tipo}:${r.accion}`, id: r.id as number | string }));
+}
+
+function operacionComercial(nombre: string, titulo: string, familia: comercial.FamiliaComercial): OperacionConfirmable<LoteAcciones> {
+  return {
+    nombre,
+    titulo,
+    scope: "comercial:write",
+    requiereAprobacionHumana: (p) =>
+      p.acciones.length > UMBRALES_APROBACION.accionesModulo || loteEsSensible(comercial.CATALOGOS_COMERCIAL[familia], p.acciones),
+    previsualizar: (prisma, ctx, p) => comercial.previsualizarComercial(prisma, ctx, familia, p.acciones),
+    ejecutar: (prisma, ctx, p) => comercial.ejecutarComercial(prisma, ctx, familia, p.acciones),
+    entidades: entidadesDeLote("Comercial"),
+  };
+}
+
+function operacionPiscinas(nombre: string, titulo: string, familia: piscinas.FamiliaPiscinas): OperacionConfirmable<LoteAcciones> {
+  return {
+    nombre,
+    titulo,
+    scope: "piscinas:write",
+    requiereAprobacionHumana: (p) =>
+      p.acciones.length > UMBRALES_APROBACION.accionesModulo || loteEsSensible(piscinas.CATALOGOS_PISCINAS[familia], p.acciones),
+    previsualizar: (prisma, ctx, p) => piscinas.previsualizarPiscinas(prisma, ctx, familia, p.acciones),
+    ejecutar: (prisma, ctx, p) => piscinas.ejecutarPiscinas(prisma, ctx, familia, p.acciones),
+    entidades: entidadesDeLote("Piscinas"),
+  };
+}
+
+const configurarComercial = operacionComercial("configurar_comercial", "Configurar el módulo comercial", "configuracion");
+const gestionarCotizaciones = operacionComercial("gestionar_cotizaciones", "Gestionar cotizaciones", "cotizaciones");
+const gestionarOrdenes = operacionComercial("gestionar_ordenes_servicio", "Gestionar órdenes de servicio", "ordenes");
+const configurarPiscinas = operacionPiscinas("configurar_piscinas", "Configurar piscinas y catálogo químico", "configuracion");
+const operarPiscinas = operacionPiscinas("operar_piscinas", "Operación de piscinas", "operacion");
+
+const hojaVidaOperarios: OperacionConfirmable<{ filas: hojaVida.FilaHojaVida[] }> = {
+  nombre: "hoja_vida_operarios",
+  titulo: "Hoja de vida de operarios",
+  scope: "personal:hoja_vida",
+  requiereAprobacionHumana: (p) => p.filas.length > UMBRALES_APROBACION.hojaVida || hojaVida.registraRetiros(p.filas),
+  previsualizar: (prisma, ctx, p) => hojaVida.previsualizarHojaVida(prisma, ctx, p.filas),
+  ejecutar: (prisma, ctx, p) => hojaVida.aplicarHojaVida(prisma, ctx, p.filas),
+  entidades: (_p, resultado) =>
+    ((resultado as { personas?: Array<{ operarioId: string }> })?.personas ?? []).map((x) => ({ tipo: "Usuario", id: x.operarioId })),
+};
+
 export const OPERACIONES_CONFIRMABLES: ReadonlyMap<string, OperacionConfirmable> = new Map(
   [
     trasladarOperario,
@@ -218,5 +280,11 @@ export const OPERACIONES_CONFIRMABLES: ReadonlyMap<string, OperacionConfirmable>
     crearAdministradores,
     asignarAdministradores,
     crearSupervisores,
+    configurarComercial,
+    gestionarCotizaciones,
+    gestionarOrdenes,
+    configurarPiscinas,
+    operarPiscinas,
+    hojaVidaOperarios,
   ].map((op) => [op.nombre, op as OperacionConfirmable]),
 );

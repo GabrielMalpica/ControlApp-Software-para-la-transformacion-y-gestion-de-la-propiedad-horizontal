@@ -20,6 +20,7 @@ import {
   type ContextoConfirmacion,
   type OperacionConfirmable,
 } from "../confirmaciones";
+import { minimizarSalida } from "../minimizar";
 import { LOTE_OPERARIOS_SIN_APROBACION, OPERACIONES_CONFIRMABLES } from "../operaciones";
 import { hoyEnBogota } from "./consultas";
 import { definirHerramienta, type ContextoHerramienta } from "./tipos";
@@ -230,7 +231,8 @@ export const herramientasCambio = [
         args.confirmacionId,
       );
       return {
-        datos: { operacion: out.operacion, resumen: out.resumen, resultado: out.resultado, hecho: true },
+        // El resultado sale de los services: personas por referencia, sin archivos ni datos sensibles.
+        datos: { operacion: out.operacion, resumen: out.resumen, resultado: minimizarSalida(out.resultado, ctx.refs), hecho: true },
         resultado: "CONFIRMADO",
         entidades: out.entidades,
         confirmacionId: args.confirmacionId,

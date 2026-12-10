@@ -3,7 +3,7 @@
 // permisos de los módulos nuevos.
 import { Prisma, Rol } from "@prisma/client";
 
-import { DECISIONES_POR_MODULO } from "../../src/mcp/catalogo";
+import { DECISIONES_POR_MODULO, HERRAMIENTAS } from "../../src/mcp/catalogo";
 import { PermissionService } from "../../src/services/PermissionService";
 import { SedeTecnicaService } from "../../src/services/SedeTecnicaService";
 import {
@@ -142,11 +142,13 @@ describe("normalizarDocumento", () => {
 describe("permisos de Piscinas y Comercial", () => {
   const MODULOS = ["piscinas", "cotizaciones", "comercial", "ordenes_servicio"];
 
-  it("están en el catálogo asignable y cada módulo tiene decisión MCP (no expuesto)", () => {
+  it("están en el catálogo asignable y cada módulo tiene decisión MCP (expuesto con sus herramientas)", () => {
+    // Expuestos el 2026-12-10 (docs/mcp/arquitectura.md, "Módulos por acciones").
     const modulos = new Set(PermissionService.catalog().map((p) => p.module));
     for (const modulo of MODULOS) {
       expect(modulos.has(modulo)).toBe(true);
-      expect(DECISIONES_POR_MODULO[modulo]).toMatchObject({ expuesto: false });
+      expect(DECISIONES_POR_MODULO[modulo]).toMatchObject({ expuesto: true });
+      expect(HERRAMIENTAS.some((h) => h.modulo === modulo)).toBe(true);
     }
   });
 

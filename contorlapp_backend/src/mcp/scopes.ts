@@ -35,6 +35,12 @@ export const CATALOGO_SCOPES: DefinicionScope[] = [
   { scope: "reportes:read", titulo: "Ver indicadores", descripcion: "Indicadores de tareas por periodo.", nivel: "lectura" },
   { scope: "plan_esperanza:read", titulo: "Consultar Plan Esperanza", descripcion: "Cronología contractual, fases y progreso de los conjuntos en alcance.", nivel: "lectura" },
   { scope: "plan_esperanza:write", titulo: "Actualizar Plan Esperanza", descripcion: "Guardar evaluaciones y evidencias con confirmación del gerente.", nivel: "escritura", incluye: ["plan_esperanza:read"] },
+  { scope: "personal:hoja_vida", titulo: "Actualizar hojas de vida", descripcion: "Crear operarios con su hoja de vida y actualizar la de los existentes en lote: datos personales, EPS, ARL, pensiones, caja, tallas, contrato, contacto de emergencia, cursos y fechas laborales (siempre con confirmación). La IA nunca ve los valores guardados.", nivel: "escritura", incluye: ["personal:read"] },
+  { scope: "comercial:read", titulo: "Ver cotizaciones y órdenes", descripcion: "Configuración comercial (líneas, tratamientos tributarios, catálogo), clientes, solicitudes, cotizaciones, órdenes de servicio y facturación pendiente, sin costos ni márgenes.", nivel: "lectura" },
+  { scope: "comercial:costos", titulo: "Ver costos y márgenes", descripcion: "Costos de insumos, costos internos y rentabilidad de las cotizaciones, y fijar costos de insumos.", nivel: "lectura", incluye: ["comercial:read"] },
+  { scope: "comercial:write", titulo: "Gestionar cotizaciones y órdenes", descripcion: "Configurar el módulo comercial, crear y emitir cotizaciones, registrar la respuesta del cliente y programar, verificar, cerrar y facturar órdenes de servicio, en lote y con confirmación. Lo contable y contractual pasa por tu aprobación en ControlApp.", nivel: "escritura", incluye: ["comercial:read"] },
+  { scope: "piscinas:read", titulo: "Ver piscinas", descripcion: "Fichas de piscinas, parámetros, rangos, productos y fórmulas, mediciones, alertas, tratamientos, laboratorios e indicadores.", nivel: "lectura" },
+  { scope: "piscinas:write", titulo: "Gestionar piscinas", descripcion: "Configurar el catálogo químico y las piscinas y registrar su operación (mediciones, tratamientos, estados, laboratorios), en lote y con confirmación. Lo sanitario pasa por tu aprobación en ControlApp.", nivel: "escritura", incluye: ["piscinas:read"] },
 ];
 
 const POR_SCOPE = new Map(CATALOGO_SCOPES.map((item) => [item.scope, item]));
@@ -42,7 +48,7 @@ const POR_SCOPE = new Map(CATALOGO_SCOPES.map((item) => [item.scope, item]));
 export const TODOS_LOS_SCOPES = CATALOGO_SCOPES.map((item) => item.scope);
 
 /** Datos personales: nunca se piden por defecto, el gerente los marca a proposito. */
-const SCOPES_SENSIBLES = new Set(["personal:pii"]);
+const SCOPES_SENSIBLES = new Set(["personal:pii", "personal:hoja_vida", "comercial:costos"]);
 
 /** Lo minimo para empezar (RFC 9728 `scopes_supported`): lecturas no sensibles. */
 export const SCOPES_LECTURA = CATALOGO_SCOPES.filter(

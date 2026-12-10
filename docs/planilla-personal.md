@@ -196,13 +196,14 @@ Aproximaciones deliberadas:
 | Campo | Contenido |
 |---|---|
 | Módulo | `usuarios` (`usuarios.gestionar`) |
-| Operaciones | Leer la planilla de personal; leer o editar ARL, caja de compensación y contacto de emergencia |
-| ¿Exponer? | **No**: cédula, EPS, ARL, caja, tipo de sangre, dirección, tallas, vacaciones y el contacto de emergencia (nombre y teléfono de un tercero) son datos personales; la guía prohíbe cédulas, salud y dirección por MCP |
-| Herramientas | Ninguna. `previsualizar_crear_operarios` no recibe estos campos (`src/aplicacion/personal.ts` arma su propio payload) y `listar_personal` solo pide nombre, estado y, si se pide, teléfono y correo |
-| Scope / Riesgo / Confirmación | No aplica |
-| Auditoría | Planilla: solo lectura, el acceso queda en el log de acceso. Cambios de ARL, caja y contacto: `AuditoriaEvento` PERSONAL (`usuarioAuditoriaSelect`) |
-| Minimización | Ya aplica en la app: sin contraseña ni datos de sesión; el contacto de emergencia no está en la ficha del conjunto |
-| Pruebas | `tests/unit/planilla-personal.unit.test.ts` (alcance y que no sale la contraseña), `tests/unit/usuario-hoja-vida.unit.test.ts` |
+| Operaciones | Leer la planilla de personal; crear o actualizar en lote la hoja de vida de operarios |
+| ¿Exponer? | **Solo escritura de la hoja de vida** (desde 2026-12-10). La planilla no se expone. La IA escribe los valores que le da el gerente, pero nunca se los devuelve: el impacto solo nombra los campos ("EPS, ARL, talla de camisa") y la cédula sale enmascarada |
+| Herramientas | `previsualizar_hoja_vida_operarios` (hasta 200 filas `crear` o `actualizar`; el operario se indica por `operarioRef` o por cédula) → `confirmar_operacion` |
+| Scope / Riesgo | `personal:hoja_vida` (opcional y sensible: no viene en los permisos de lectura). Aprobación en la app si son más de 10 filas o alguna registra una fecha de salida |
+| Fuera del MCP | Rol, estado activo, contraseña, empresa, conjuntos de un operario existente y documentos del expediente laboral |
+| Auditoría | `AuditoriaEvento` PERSONAL (`usuarioAuditoriaSelect`); la bitácora del MCP redacta los valores (`CAMPOS_REDACTADOS` en `src/mcp/bitacora.ts`) |
+| Minimización | Ya aplica en la app: sin contraseña ni datos de sesión; el contacto de emergencia no está en la ficha del conjunto. Por MCP: nada de la hoja de vida sale hacia la IA |
+| Pruebas | `tests/unit/planilla-personal.unit.test.ts`, `tests/unit/usuario-hoja-vida.unit.test.ts`, `tests/unit/mcp-modulos.unit.test.ts`, `tests/integration/mcp-modulos.db.test.ts` |
 
 La decisión está en `DECISIONES_POR_MODULO.usuarios` (`src/mcp/catalogo.ts`).
 

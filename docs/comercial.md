@@ -37,16 +37,17 @@ Diagnóstico, arquitectura y fases: [`modulos/piscinas-comercial.md`](modulos/pi
 
 | Campo | Contenido |
 |---|---|
-| Módulo | `cotizaciones`, `comercial`, `ordenes_servicio` |
-| Operaciones | Leer, crear, emitir y anular cotizaciones; registrar aprobaciones; configurar impuestos y catálogo; crear, programar, cancelar y cerrar órdenes; solicitar facturación |
-| ¿Exponer? | **No.** Precios, impuestos, aprobaciones comerciales y facturación son dinero (bloqueado por la guía). Las órdenes mueven personas y tareas con alcance contratado; quedan en la app. Candidato futuro: lectura de órdenes programadas (`LECTURA`, sin valores) |
-| Herramientas | Ninguna |
-| Scope | — |
-| Riesgo | Bloqueado (dinero) |
-| Confirmación | — |
-| Auditoría | `AuditoriaEvento` módulo `COMERCIAL`: cambios de precio y tributarios, emisión, aprobación, versiones, órdenes, reprogramaciones, cancelaciones, cierre y facturación |
-| Minimización | — |
-| Pruebas | `tests/unit/mcp-catalogo.unit.test.ts` (decisión registrada) |
+| Módulo | `cotizaciones`, `comercial`, `ordenes_servicio` (permisos de la app revisados acción por acción) |
+| Operaciones | Configuración (líneas, tratamientos tributarios, catálogo de conceptos, clientes comerciales, costos de insumos), solicitudes, cotizaciones (crear, editar, duplicar, revisión, autorización, emitir, registrar envío y respuesta del cliente, nueva versión, anular), órdenes (crear, programar, emitir, reprogramar, suspender, reanudar, cancelar, recursos, verificar, entrega, cerrar, solicitar facturación, registrar factura externa) y todas las consultas |
+| ¿Exponer? | **Sí** (desde 2026-12-10). No mueve dinero: son documentos con valores que calcula el servidor (AIU, IVA, redondeo al peso). Lo contractual y contable lo aprueba el gerente en ControlApp |
+| Herramientas | `consultar_comercial` (lectura; `que='guia'` dice qué falta configurar y qué está pendiente), `previsualizar_configuracion_comercial`, `previsualizar_cotizaciones` y `previsualizar_ordenes_servicio` (lotes de hasta 100 acciones con alias `@x`) → `confirmar_operacion` |
+| Scope | `comercial:read`, `comercial:write`; `comercial:costos` (opcional, sensible) para ver costos y márgenes y fijar costos de insumos |
+| Riesgo | Lotes: previsualizar + confirmar. Aprobación en la app si hay más de 25 acciones o alguna de: validar tratamiento tributario, registrar la respuesta del cliente, anular cotización, emitir orden aceptando cruces, cancelar, verificar o cerrar orden, entrega aceptada por el cliente, registrar factura |
+| Confirmación | El impacto trae el código y el total que dejaría la operación (el consecutivo usado en la previsualización se deshace); al confirmar se vuelve a calcular y debe coincidir |
+| Fuera del MCP | Enlace público de la cotización (token), PDF, adjuntos y evidencias, logos y la entrega confirmada de un envío |
+| Auditoría | `AuditoriaEvento` módulo `COMERCIAL` con origen MCP: cambios de precio y tributarios, emisión, aprobación, versiones, órdenes, reprogramaciones, cancelaciones, cierre y facturación |
+| Minimización | `minimizarSalida`: trabajadores como `op_…`, sin quién creó o aprobó (ids), documentos de personas enmascarados (los NIT sí salen), sin enlaces ni archivos; alcance, observaciones y motivos como `textoLibre_*`; costos solo con `comercial:costos` |
+| Pruebas | `tests/unit/mcp-modulos.unit.test.ts`, `tests/integration/mcp-modulos.db.test.ts`, `tests/unit/mcp-catalogo.unit.test.ts` |
 
 ## Dónde está
 

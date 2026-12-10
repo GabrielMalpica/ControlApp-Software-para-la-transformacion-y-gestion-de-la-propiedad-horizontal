@@ -54,16 +54,17 @@ Diagnóstico, arquitectura y fases: [`modulos/piscinas-comercial.md`](modulos/pi
 
 | Campo | Contenido |
 |---|---|
-| Módulo | `piscinas` (permisos de la tabla anterior) |
-| Operaciones | Leer piscinas y mediciones; registrar mediciones; configurar rangos y fórmulas; autorizar y verificar tratamientos; restringir y reabrir; laboratorio; informes |
-| ¿Exponer? | **No, por ahora.** Las decisiones químicas y de seguridad sanitaria (dosis, autorizaciones, reaperturas) tienen consecuencias físicas y exigen responsable humano en la app. Candidato futuro: lectura del estado de piscinas y alertas abiertas (`LECTURA`) |
-| Herramientas | Ninguna |
-| Scope | — (si se expone lectura: `piscinas:read`) |
-| Riesgo | Configurar, autorizar y reabrir: bloqueado. Lectura: `LECTURA` |
-| Confirmación | — |
-| Auditoría | `AuditoriaEvento` módulo `PISCINAS`: cambios de ficha y volumen, rangos, fórmulas, mediciones corregidas, autorizaciones, verificaciones, cambios de estado operativo |
-| Minimización | Nunca fotos, GPS ni datos personales de operarios; texto libre como `textoLibre_*` |
-| Pruebas | `tests/unit/mcp-catalogo.unit.test.ts` (decisión registrada) |
+| Módulo | `piscinas` (permisos de la tabla anterior; el caso de uso los revisa acción por acción) |
+| Operaciones | Todo lo de la app salvo archivos: parámetros y rangos por versión, productos químicos e incompatibilidades, fórmulas (crear, validar, retirar), fichas de piscina, volumen, parámetros por piscina, preventivas sugeridas, mediciones, alertas, tratamientos, laboratorio, estado operativo, pedido de químicos y todas las consultas |
+| ¿Exponer? | **Sí** (desde 2026-12-10). La IA prepara; el gerente confirma en el chat y lo sanitario lo aprueba además en ControlApp |
+| Herramientas | `consultar_piscinas` (lectura; `que='guia'` dice qué falta configurar y en qué orden), `previsualizar_configuracion_piscinas` y `previsualizar_operacion_piscinas` (lotes de hasta 100 acciones con alias `@x`) → `confirmar_operacion` |
+| Scope | `piscinas:read`, `piscinas:write` |
+| Riesgo | Lotes: previsualizar + confirmar. Aprobación en la app (alto riesgo) si hay más de 25 acciones o alguna sanitaria: nueva versión de rango, validar producto o fórmula, confirmar volumen, registrar o anular medición, descartar alerta, aprobar o verificar tratamiento, laboratorio con concepto FAVORABLE y reabrir (`HABILITADA`) |
+| Confirmación | Impacto con la dosis y las alertas que calcula el motor real dentro de la transacción que se deshace; al confirmar se vuelve a calcular y debe coincidir |
+| Fuera del MCP | Informes PDF, fotos de mediciones y tratamientos, adjuntos de laboratorio, quitar incompatibilidades (es un borrado) y la vista del administrador (cliente) |
+| Auditoría | `AuditoriaEvento` módulo `PISCINAS` con origen MCP: cambios de ficha y volumen, rangos, fórmulas, mediciones corregidas, autorizaciones, verificaciones, cambios de estado operativo |
+| Minimización | `minimizarSalida` (`src/mcp/minimizar.ts`): operarios como `op_…`, sin ids de usuario, fotos, GPS ni enlaces (salvo fichas técnicas y hojas de seguridad); texto escrito por personas como `textoLibre_*`. Nunca se inventan rangos ni fórmulas: los da el gerente |
+| Pruebas | `tests/unit/mcp-modulos.unit.test.ts`, `tests/integration/mcp-modulos.db.test.ts`, `tests/unit/mcp-catalogo.unit.test.ts` |
 
 ## Dónde está
 

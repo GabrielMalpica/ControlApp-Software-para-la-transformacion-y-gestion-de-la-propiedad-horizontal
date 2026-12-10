@@ -55,9 +55,34 @@ export function ejecutarEnTransaccion<T>(
   return prisma.$transaction(fn, { ...OPCIONES_TRANSACCION_LOTE, ...opciones });
 }
 
-/** Un service que espera PrismaClient, construido con el cliente del lote. */
+const CLIENTES_DE_LOTE = new WeakMap<object, PrismaClient>();
+
+/**
+ * Un service que espera PrismaClient, construido con el cliente del lote.
+ * El cliente de una transaccion no tiene `$transaction`: aqui se emula
+ * ejecutando dentro de la misma transaccion del lote, asi los services que
+ * abren la suya (Cotizaciones, Piscinas, usuarios...) escriben en la del lote
+ * sin cambiarlos. Las opciones (aislamiento, tiempos) son las del lote.
+ */
 export function clienteDeLote(tx: Prisma.TransactionClient): PrismaClient {
-  return tx as unknown as PrismaClient;
+  const existente = CLIENTES_DE_LOTE.get(tx);
+  if (existente) return existente;
+  const cliente: PrismaClient = new Proxy(tx as object, {
+    get(destino, propiedad) {
+      if (propiedad === "$transaction") {
+        return async (entrada: unknown) => {
+          if (typeof entrada === "function") return (entrada as (c: PrismaClient) => unknown)(cliente);
+          const resultados: unknown[] = [];
+          for (const consulta of entrada as Array<Promise<unknown>>) resultados.push(await consulta);
+          return resultados;
+        };
+      }
+      const valor = Reflect.get(destino, propiedad);
+      return typeof valor === "function" ? valor.bind(destino) : valor;
+    },
+  }) as PrismaClient;
+  CLIENTES_DE_LOTE.set(tx, cliente);
+  return cliente;
 }
 
 /**
