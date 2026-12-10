@@ -147,7 +147,7 @@ export const herramientasMasivas = [
   definirHerramienta({
     nombre: "previsualizar_crear_preventivas",
     titulo: "Previsualizar creación de preventivas",
-    descripcion: `Crea tareas preventivas (rutinas) en uno o varios conjuntos existentes, máximo 300 por lote. El lugar va por nombre (consultar_estructura_conjunto); responsables por operarioRefs, plazaIds o supervisorRef. ${AVISO_LOTE} Más de ${UMBRALES_APROBACION.preventivas} requieren la aprobación del gerente en ControlApp. Entran al cronograma desde el próximo borrador que se genere.`,
+    descripcion: `Crea tareas preventivas (rutinas) en uno o varios conjuntos existentes, máximo 300 por lote. El lugar va por nombre (consultar_estructura_conjunto); responsables por operarioRefs, plazaIds o supervisorRef. ${AVISO_LOTE} Más de ${UMBRALES_APROBACION.preventivasPorConjunto} en un mismo conjunto requieren la aprobación del gerente en ControlApp (al aprobarlas allá se crean solas). Entran al cronograma desde el próximo borrador que se genere.`,
     modulo: "tareas",
     version: 1,
     scope: "tareas:write",

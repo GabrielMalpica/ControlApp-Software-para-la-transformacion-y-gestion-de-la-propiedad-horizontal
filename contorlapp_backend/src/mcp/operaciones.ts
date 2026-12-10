@@ -8,6 +8,7 @@ import * as cargaConjuntos from "../aplicacion/cargaConjuntos";
 import * as comercial from "../aplicacion/comercial";
 import * as compromisos from "../aplicacion/compromisos";
 import * as conjuntos from "../aplicacion/conjuntos";
+import * as conjuntosLote from "../aplicacion/conjuntosLote";
 import * as correctivas from "../aplicacion/correctivas";
 import * as hojaVida from "../aplicacion/hojaVida";
 import * as operacion from "../aplicacion/operacion";
@@ -28,7 +29,8 @@ export const LOTE_OPERARIOS_SIN_APROBACION = 10;
 export const UMBRALES_APROBACION = {
   conjuntos: 3,
   operariosNuevosEnCarga: 10,
-  preventivas: 25,
+  /** Por conjunto: montar uno grande lleva más de cien rutinas. */
+  preventivasPorConjunto: preventivas.PREVENTIVAS_POR_CONJUNTO_SIN_APROBACION,
   correctivas: 10,
   compromisosNuevos: 20,
   avancesCompromisos: 10,
@@ -37,6 +39,8 @@ export const UMBRALES_APROBACION = {
   asignacionesAdministrador: 10,
   /** Acciones de Cotizaciones/órdenes o Piscinas en un lote (las sensibles siempre piden aprobación). */
   accionesModulo: 25,
+  /** Acciones sobre conjuntos existentes (inactivar y más de 150 preventivas de un conjunto siempre la piden). */
+  accionesConjuntos: 40,
   /** Filas de hoja de vida (un retiro siempre pide aprobación). */
   hojaVida: 10,
 } as const;
@@ -72,7 +76,7 @@ const asignarPlaza: OperacionConfirmable<{
   ],
 };
 
-const liberarPlaza: OperacionConfirmable<{ conjuntoId: string; plazaId: number }> = {
+const liberarPlaza: OperacionConfirmable<{ conjuntoId: string; plazaId: number; desvincularDelConjunto?: boolean }> = {
   nombre: "liberar_plaza",
   titulo: "Dejar plaza vacante",
   scope: "personal:write",
@@ -138,7 +142,7 @@ const crearPreventivas: OperacionConfirmable<{ filas: preventivas.PreventivaLote
   nombre: "crear_preventivas",
   titulo: "Crear preventivas",
   scope: "tareas:write",
-  requiereAprobacionHumana: (p) => p.filas.length > UMBRALES_APROBACION.preventivas,
+  requiereAprobacionHumana: (p) => preventivas.preventivasRequierenAprobacion(p.filas),
   previsualizar: (prisma, ctx, p) => preventivas.previsualizarCrearPreventivas(prisma, ctx, p.filas),
   ejecutar: (prisma, ctx, p) => preventivas.crearPreventivas(prisma, ctx, p.filas),
   entidades: (p) => [...new Set(p.filas.map((f) => f.conjuntoId))].map((id) => ({ tipo: "Conjunto", id })),
@@ -252,6 +256,22 @@ const gestionarOrdenes = operacionComercial("gestionar_ordenes_servicio", "Gesti
 const configurarPiscinas = operacionPiscinas("configurar_piscinas", "Configurar piscinas y catálogo químico", "configuracion");
 const operarPiscinas = operacionPiscinas("operar_piscinas", "Operación de piscinas", "operacion");
 
+const gestionarConjuntos: OperacionConfirmable<LoteAcciones> = {
+  nombre: "gestionar_conjuntos",
+  titulo: "Cambios en conjuntos existentes",
+  scope: "conjuntos:write",
+  requiereAprobacionHumana: (p) =>
+    p.acciones.length > UMBRALES_APROBACION.accionesConjuntos || loteEsSensible(conjuntosLote.ACCIONES_CONJUNTOS, p.acciones),
+  previsualizar: (prisma, ctx, p) => conjuntosLote.previsualizarGestionConjuntos(prisma, ctx, p.acciones),
+  ejecutar: (prisma, ctx, p) => conjuntosLote.ejecutarGestionConjuntos(prisma, ctx, p.acciones),
+  entidades: (p, resultado) => [
+    ...new Set([
+      ...((resultado as { conjuntos?: string[] })?.conjuntos ?? []),
+      ...p.acciones.map((a) => String(a.conjuntoId ?? "")).filter(Boolean),
+    ]),
+  ].map((id) => ({ tipo: "Conjunto", id })),
+};
+
 const hojaVidaOperarios: OperacionConfirmable<{ filas: hojaVida.FilaHojaVida[] }> = {
   nombre: "hoja_vida_operarios",
   titulo: "Hoja de vida de operarios",
@@ -286,5 +306,6 @@ export const OPERACIONES_CONFIRMABLES: ReadonlyMap<string, OperacionConfirmable>
     configurarPiscinas,
     operarPiscinas,
     hojaVidaOperarios,
+    gestionarConjuntos,
   ].map((op) => [op.nombre, op as OperacionConfirmable]),
 );

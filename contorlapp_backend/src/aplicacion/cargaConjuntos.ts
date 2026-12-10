@@ -566,7 +566,7 @@ async function procesarCarga(
     const anteriores = new Set(nuevosAnteriores);
     for (const o of c.operariosNuevos) nuevosAnteriores.add(o.cedula);
     if (nitsTomados.has(c.nit)) {
-      falla("Ya existe un conjunto con ese NIT.");
+      falla("Ya existe un conjunto con ese NIT: la carga solo crea conjuntos nuevos. Para completarlo (lugares, horarios, plazas, operarios, preventivas) usa previsualizar_gestionar_conjuntos.");
       continue;
     }
     const motivos = await validarConjunto(

@@ -28,16 +28,22 @@ El asistente usa ControlApp **con tus permisos**, nunca más.
 - **Consultar** conjuntos, personal, plazas, asistencia, tareas, inventario, maquinaria, solicitudes, compromisos e indicadores.
 - **Cambiar** (si se lo permites) novedades de asistencia, movimientos de inventario y compromisos. También trasladar operarios, asignar o liberar plazas, crear operarios y conjuntos, y publicar cronogramas.
   - **En lote:** cargar conjuntos completos (ubicaciones, zonas, áreas, horarios, operarios, preventivas con sus insumos y máquinas, administrador y supervisor), crear preventivas y correctivas, crear compromisos y registrar sus avances o cerrarlos, y crear administradores y supervisores.
+  - **Conjuntos ya creados:** cambiar sus datos, horarios y ubicación en el mapa; agregar o renombrar lugares; agregar o quitar operarios; crear plazas y asignarlas o liberarlas; agregarle preventivas; inactivarlo con fecha de fin o reactivarlo. Ya no hace falta borrar y volver a crear un conjunto para corregirlo.
+  - **Plano del conjunto:** el asistente te da un enlace que sirve una sola vez durante 30 minutos; ábrelo y sube el plano como imagen JPG o PNG (hasta 10 MB). Si lo tienes en PDF, expórtalo como imagen primero.
+  - **Buscar personas** por parte del nombre, sin tildes y aunque esté mal escrito, o por cédula exacta (el asistente nunca ve la cédula de vuelta).
   - **Cotizaciones y órdenes de servicio:** configurar líneas, impuestos, catálogo y clientes; crear, emitir y hacer seguimiento a cotizaciones; crear, programar y cerrar órdenes. Los totales los calcula ControlApp, no el asistente.
   - **Piscinas:** configurar parámetros, rangos, productos, fórmulas y fichas de piscinas; registrar mediciones, tratamientos y laboratorios. Los rangos y fórmulas se los das tú: el asistente no los inventa.
   - **Hoja de vida de operarios** (permiso aparte, opcional): crear operarios con su hoja de vida o actualizar EPS, ARL, caja, contacto de emergencia, tallas, contrato, cursos y fechas. El asistente escribe esos datos, pero ControlApp nunca se los muestra.
   - Para empezar en Cotizaciones o Piscinas, pídele "¿qué falta configurar?": consulta la guía del módulo y te dice el orden.
   - Un lote se revisa completo con las reglas de ControlApp: si una fila tiene un error, no se guarda ninguna y el asistente te dice cuál corregir.
   - Para lo que mueve personas o estructura, siempre te mostrará antes qué va a pasar y te pedirá que confirmes.
-  - Para publicar cronogramas y para los lotes grandes (más de 10 operarios, más de 3 conjuntos, más de 25 preventivas, más de 10 correctivas, etc.) o que reemplazan a un administrador, además debes **aprobarlo en ControlApp** (te llega a la campanita y a Integraciones IA → "Pendientes de tu aprobación").
+  - Para publicar cronogramas y para los lotes grandes (más de 10 operarios, más de 3 conjuntos, más de 150 preventivas en un mismo conjunto, más de 10 correctivas, etc.), que reemplazan a un administrador o que inactivan un conjunto, además debes **aprobarlo en ControlApp** (te llega a la campanita y a Integraciones IA → "Pendientes de tu aprobación"). Tienes 24 horas.
+  - **Al aprobar se ejecuta en ese mismo momento** y ControlApp te dice el resultado. El asistente lo ve cuando le preguntas ("¿ya quedó?"). Si te dice que algo quedó hecho sin que lo hayas aprobado, revísalo en Integraciones IA.
+  - Lo que el asistente te muestra para confirmar vale 60 minutos. Puedes pedirle "qué operaciones tengo pendientes" y "cancela esa" antes de rehacer algo.
   - También pasa por esa aprobación lo sanitario de las piscinas (rangos, fórmulas, volumen, mediciones, tratamientos, reabrir) y lo contractual o contable de las cotizaciones y órdenes (respuesta del cliente, anular, cancelar, verificar, cerrar, facturas, validar impuestos).
   - Si conectaste el asistente antes del 10 de diciembre de 2026, **desconéctalo y vuelve a conectarlo** para darle los permisos nuevos (Cotizaciones, Piscinas, hoja de vida).
 - **Nunca podrá** eliminar nada, cambiar permisos, roles ni contraseñas, ni ver cédulas, datos de salud, pagos, residentes o documentos, ni generar PDF o enlaces públicos de cotizaciones. Eso se hace en ControlApp.
+- Si conectaste el asistente antes de esta actualización y te pide volver a iniciar sesión, desconéctalo y conéctalo de nuevo una vez: desde ahora la sesión dura hasta 30 días sin usarla (máximo 90).
 - Los operarios, administradores y supervisores que cree quedan sin contraseña utilizable. Para darles acceso, restablece su contraseña en ControlApp y entrégasela; al entrar deberán crear una nueva.
 
 ## Buenas prácticas

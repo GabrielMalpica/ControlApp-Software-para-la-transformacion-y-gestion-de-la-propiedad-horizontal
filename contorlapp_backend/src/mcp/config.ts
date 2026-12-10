@@ -140,9 +140,13 @@ export function leerConfigMcp(env: NodeJS.ProcessEnv = process.env): ConfigMcp {
     clientesPermitidos,
     redirectsPermitidos: lista(env.MCP_REDIRECTS_PERMITIDOS, REDIRECTS_POR_DEFECTO),
     dcrHabilitado: String(env.MCP_DCR_HABILITADO ?? "").trim().toLowerCase() === "true",
-    duracionAccessTokenSeg: entero(env.MCP_ACCESS_TOKEN_MINUTOS, 10, 2, 60) * 60,
-    inactividadRefreshSeg: entero(env.MCP_REFRESH_INACTIVIDAD_DIAS, 7, 1, 30) * 86_400,
-    vidaMaximaConexionSeg: entero(env.MCP_CONEXION_MAX_DIAS, 30, 1, 90) * 86_400,
+    // Cada peticion revisa el estado de la conexion (revocar tarda maximo
+    // 30 s), asi que un access token de una hora no retrasa una revocacion y
+    // reduce las renovaciones. Con uso, la conexion se renueva sola hasta la
+    // vida maxima; sin uso, vence por inactividad.
+    duracionAccessTokenSeg: entero(env.MCP_ACCESS_TOKEN_MINUTOS, 60, 2, 60) * 60,
+    inactividadRefreshSeg: entero(env.MCP_REFRESH_INACTIVIDAD_DIAS, 30, 1, 30) * 86_400,
+    vidaMaximaConexionSeg: entero(env.MCP_CONEXION_MAX_DIAS, 90, 1, 90) * 86_400,
   };
 }
 

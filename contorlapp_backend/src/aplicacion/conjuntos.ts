@@ -119,16 +119,28 @@ export const NuevoConjuntoMcpDTO = z
       )
       .max(7)
       .default([]),
+    // Mismo formato que la carga masiva y que agregar_lugares: ubicación →
+    // zonas → áreas (antes aquí eran dos niveles y la carga tres).
     ubicaciones: z
       .array(
         z
           .object({
-            nombre: z.string().trim().min(2).max(80),
-            elementos: z.array(z.string().trim().min(1).max(80)).max(50).default([]),
+            nombre: z.string().trim().min(2).max(80).describe("Ubicación."),
+            zonas: z
+              .array(
+                z
+                  .object({
+                    nombre: z.string().trim().min(2).max(80).describe("Zona dentro de la ubicación."),
+                    areas: z.array(z.string().trim().min(2).max(80)).max(60).default([]).describe("Áreas de la zona."),
+                  })
+                  .strict(),
+              )
+              .max(60)
+              .default([]),
           })
           .strict(),
       )
-      .max(60)
+      .max(80)
       .default([]),
   })
   .strict();
@@ -145,7 +157,7 @@ function aPayloadServicio(dto: NuevoConjuntoMcp) {
     horarios: dto.horarios,
     ubicaciones: dto.ubicaciones.map((u) => ({
       nombre: u.nombre,
-      elementos: u.elementos.map((nombre) => ({ nombre })),
+      elementos: u.zonas.map((z) => ({ nombre: z.nombre, hijos: z.areas.map((nombre) => ({ nombre })) })),
     })),
   };
 }
@@ -166,7 +178,13 @@ export async function previsualizarCrearConjunto(
     throw errorAplicacion(400, `Revisa los datos del conjunto: ${detalle}`, "VALIDACION");
   }
   const existente = await prisma.conjunto.findUnique({ where: { nit: dto.nit }, select: { nit: true } });
-  if (existente) throw errorAplicacion(409, "Ya existe un conjunto con ese NIT.", "CONFLICTO");
+  if (existente) {
+    throw errorAplicacion(
+      409,
+      "Ya existe un conjunto con ese NIT. Para cambiarlo o completarlo (lugares, horarios, plazas, preventivas) usa previsualizar_gestionar_conjuntos.",
+      "CONFLICTO",
+    );
+  }
 
   return {
     resumen: `Se creará el conjunto "${dto.nombre}" (NIT ${dto.nit}) con ${dto.horarios.length} horario(s) y ${dto.ubicaciones.length} ubicación(es).`,
@@ -177,7 +195,8 @@ export async function previsualizarCrearConjunto(
       servicios: dto.servicios,
       horarios: dto.horarios.length,
       ubicaciones: dto.ubicaciones.length,
-      elementos: dto.ubicaciones.reduce((n, u) => n + u.elementos.length, 0),
+      zonas: dto.ubicaciones.reduce((n, u) => n + u.zonas.length, 0),
+      areas: dto.ubicaciones.reduce((n, u) => n + u.zonas.reduce((m, z) => m + z.areas.length, 0), 0),
     },
   };
 }

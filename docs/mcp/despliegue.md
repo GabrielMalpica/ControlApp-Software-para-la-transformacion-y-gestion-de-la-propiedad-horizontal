@@ -90,7 +90,7 @@ Despliega la API y revisa en los logs que corrieron las dos migraciones.
 | `REDIS_URL` | El mismo Redis de la API. Así revocar en el panel surte efecto de inmediato |
 | `NODE_ENV` | `production` |
 | `TZ` | `America/Bogota` |
-| Opcionales | `MCP_ACCESS_TOKEN_MINUTOS` (10), `MCP_REFRESH_INACTIVIDAD_DIAS` (7), `MCP_CONEXION_MAX_DIAS` (30), `MCP_CLIENTES_PERMITIDOS`, `MCP_REDIRECTS_PERMITIDOS`, `MCP_DCR_HABILITADO` (`false`) |
+| Opcionales | `MCP_ACCESS_TOKEN_MINUTOS` (60), `MCP_REFRESH_INACTIVIDAD_DIAS` (30), `MCP_CONEXION_MAX_DIAS` (90), `MCP_CLIENTES_PERMITIDOS`, `MCP_REDIRECTS_PERMITIDOS`, `MCP_DCR_HABILITADO` (`false`) |
 
 Este servicio no necesita `JWT_SECRET`: sus tokens van firmados con su propia clave.
 

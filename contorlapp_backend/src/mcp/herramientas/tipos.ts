@@ -21,6 +21,8 @@ export type ContextoHerramienta = {
   /** Scopes efectivos (concedidos y vigentes en la conexion), ya expandidos. */
   scopes: Set<string>;
   refs: Referencias;
+  /** Origen público del servicio MCP (para enlaces que abre el gerente). */
+  urlPublica?: string;
   ip: string | null;
   userAgent: string | null;
 };

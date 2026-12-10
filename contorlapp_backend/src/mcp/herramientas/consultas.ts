@@ -65,7 +65,7 @@ export const herramientasConsulta = [
     nombre: "listar_personal",
     titulo: "Listar personal",
     descripcion:
-      "Lista operarios o supervisores (nombre, funciones, conjunto y plaza). Devuelve una referencia (operarioRef/supervisorRef) para usar en otras herramientas; nunca la cédula. Si hay homónimos, pregunta al gerente cuál es.",
+      "Lista operarios o supervisores (nombre, funciones, conjunto y plaza). Devuelve una referencia (operarioRef/supervisorRef) para usar en otras herramientas; nunca la cédula. La búsqueda por texto no distingue tildes ni mayúsculas y compara palabra por palabra: cada resultado dice si la coincidencia es completa, parcial (solo algunas palabras) o parecida (escrita distinto). Si hay varias o solo parciales, pregunta al gerente cuál es; si no aparece, busca por el nombre de pila o por cédula.",
     modulo: "personal",
     version: 1,
     scope: "personal:read",
@@ -74,7 +74,13 @@ export const herramientasConsulta = [
       .object({
         rol: z.enum(["operario", "supervisor"]).default("operario"),
         conjuntoId: conjuntoId.optional(),
-        texto: z.string().trim().max(80).optional().describe("Parte del nombre."),
+        texto: z.string().trim().max(80).optional().describe("Nombre o parte del nombre (sin importar tildes)."),
+        cedula: z
+          .string()
+          .trim()
+          .max(20)
+          .optional()
+          .describe("Cédula exacta que dio el gerente. Solo sirve para encontrar a la persona: nunca se devuelve."),
       })
       .strict(),
     ejecutar: async (ctx, args) => {
@@ -82,6 +88,7 @@ export const herramientasConsulta = [
         rol: args.rol,
         conjuntoId: args.conjuntoId,
         texto: args.texto,
+        cedula: args.cedula,
         incluirContacto: ctx.scopes.has("personal:pii"),
       });
       return {

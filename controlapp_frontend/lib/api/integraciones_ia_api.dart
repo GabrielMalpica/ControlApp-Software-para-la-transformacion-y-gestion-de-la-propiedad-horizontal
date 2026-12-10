@@ -70,11 +70,26 @@ class IntegracionesIaApi {
         .toList();
   }
 
-  Future<void> decidir(String aprobacionId, {required bool aprobar}) async {
+  /// Aprobar ejecuta la operación en el servidor; devuelve el mensaje que
+  /// muestra lo que pasó (o `null` si el servidor no lo envía).
+  Future<String?> decidir(String aprobacionId, {required bool aprobar}) async {
     final r = await _client.post(
       '$_base/aprobaciones/$aprobacionId/decision',
       body: {'decision': aprobar ? 'aprobar' : 'rechazar'},
+      // Un lote grande (conjunto completo, cientos de preventivas) se vuelve a
+      // validar y se ejecuta en esta misma petición.
+      timeout: const Duration(minutes: 6),
     );
     _ok(r.statusCode, r.body, 'No se pudo registrar tu decisión.');
+    try {
+      final data = jsonDecode(r.body);
+      if (data is Map<String, dynamic>) {
+        final mensaje = data['mensaje']?.toString().trim();
+        if (mensaje != null && mensaje.isNotEmpty) return mensaje;
+      }
+    } catch (_) {
+      // Respuesta sin cuerpo JSON: basta con el mensaje por defecto.
+    }
+    return null;
   }
 }

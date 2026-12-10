@@ -14,6 +14,7 @@ import { CrearUsuarioDTO } from "../model/Usuario";
 import { ConjuntoNecesidadService } from "../services/ConjuntoNecesidadService";
 import { GerenteService } from "../services/GerenteServices";
 import { actorAuditoria, errorAplicacion, noEncontrado, type ContextoAccion } from "./contexto";
+import { clienteDeLote, ejecutarEnTransaccion } from "./lotes";
 import { asegurarPermiso, conjuntoAccesible, operarioDeEmpresa } from "./politicas";
 
 export const FUNCIONES = ["TODERO", "SALVAVIDAS", "ASEO", "PISCINERO", "JARDINERO"] as const;
@@ -27,34 +28,141 @@ export function ultimosDigitos(cedula: string): string {
 
 /* --------------------------------- lecturas --------------------------------- */
 
+/* ------------------------------ búsqueda flexible ------------------------------ */
+
+function normalizarNombre(texto: string): string {
+  return String(texto ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9ñ ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Distancia de edición (Levenshtein) con tope: basta saber si es pequeña. */
+function distancia(a: string, b: string, tope: number): number {
+  if (Math.abs(a.length - b.length) > tope) return tope + 1;
+  let previa = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const fila = [i];
+    let minimo = i;
+    for (let j = 1; j <= b.length; j++) {
+      fila[j] = Math.min(previa[j] + 1, fila[j - 1] + 1, previa[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      minimo = Math.min(minimo, fila[j]);
+    }
+    if (minimo > tope) return tope + 1;
+    previa = fila;
+  }
+  return previa[b.length];
+}
+
+export type Coincidencia = "completa" | "parcial" | "parecida";
+
+/**
+ * Qué tanto se parece un nombre a lo buscado, sin tildes ni mayúsculas y por
+ * palabras: "liz gonzalez" encuentra a "Liz Johana González Ruiz"; "Gutiérrez"
+ * no encuentra a "González" pero sí a "Gutierres" (parecida). `null` si nada.
+ */
+export function coincidenciaNombre(nombre: string, buscado: string): { tipo: Coincidencia; puntaje: number } | null {
+  const palabras = normalizarNombre(nombre).split(" ").filter(Boolean);
+  const partes = normalizarNombre(buscado).split(" ").filter((p) => p.length >= 2);
+  if (!partes.length || !palabras.length) return null;
+  let exactas = 0;
+  let parecidas = 0;
+  for (const parte of partes) {
+    if (palabras.some((p) => p.startsWith(parte) || (parte.length >= 4 && p.includes(parte)))) {
+      exactas++;
+      continue;
+    }
+    const tope = parte.length >= 7 ? 2 : parte.length >= 4 ? 1 : 0;
+    if (tope && palabras.some((p) => distancia(p, parte, tope) <= tope)) parecidas++;
+  }
+  if (!exactas && !parecidas) return null;
+  const tipo: Coincidencia = exactas === partes.length ? "completa" : exactas > 0 ? "parcial" : "parecida";
+  return { tipo, puntaje: exactas * 10 + parecidas * 3 - (partes.length - exactas - parecidas) };
+}
+
+const ORDEN_COINCIDENCIA: Record<Coincidencia, number> = { completa: 0, parcial: 1, parecida: 2 };
+const MAX_CANDIDATOS = 5_000;
+
+/** Ids que coinciden con el texto (mejores primero), entre los candidatos. */
+function filtrarPorNombre(candidatos: Array<{ id: string; usuario: { nombre: string } }>, texto: string) {
+  return candidatos
+    .map((c) => ({ id: c.id, nombre: c.usuario.nombre, m: coincidenciaNombre(c.usuario.nombre, texto) }))
+    .filter((c): c is { id: string; nombre: string; m: { tipo: Coincidencia; puntaje: number } } => c.m !== null)
+    .sort(
+      (a, b) =>
+        ORDEN_COINCIDENCIA[a.m.tipo] - ORDEN_COINCIDENCIA[b.m.tipo] || b.m.puntaje - a.m.puntaje || a.nombre.localeCompare(b.nombre),
+    )
+    .slice(0, LIMITE_LISTADO);
+}
+
+const soloDigitos = (valor: string) => valor.replace(/[.\s-]/g, "");
+
 export async function listarPersonal(
   prisma: PrismaClient,
   ctx: ContextoAccion,
-  filtro: { rol: "operario" | "supervisor"; conjuntoId?: string; texto?: string; incluirContacto: boolean },
+  filtro: {
+    rol: "operario" | "supervisor";
+    conjuntoId?: string;
+    texto?: string;
+    /** Cédula exacta: encuentra a la persona, pero la cédula nunca se devuelve. */
+    cedula?: string;
+    incluirContacto: boolean;
+  },
 ) {
   await asegurarPermiso(prisma, ctx, "usuarios.gestionar", "tareas.crear", "cronograma.correctivas_programar");
   const texto = filtro.texto?.trim();
+  const cedula = filtro.cedula ? soloDigitos(filtro.cedula) : "";
+  if (filtro.cedula && !/^\d{5,15}$/.test(cedula)) {
+    throw errorAplicacion(400, "La cédula debe tener solo números (5 a 15).", "VALIDACION");
+  }
   const usuarioSelect = {
     nombre: true,
     activo: true,
     ...(filtro.incluirContacto ? { telefono: true, correo: true } : {}),
   } as const;
 
+  // Con texto: se buscan todos los candidatos (solo id y nombre) y se
+  // comparan sin tildes y por palabras; después se cargan los que coinciden.
+  let coincidencias: Map<string, Coincidencia> | null = null;
+  const porTexto = async (candidatos: Array<{ id: string; usuario: { nombre: string } }>) => {
+    const filtrados = filtrarPorNombre(candidatos, texto!);
+    coincidencias = new Map(filtrados.map((f) => [f.id, f.m.tipo]));
+    return filtrados.map((f) => f.id);
+  };
+  const conCoincidencia = <T extends { id: string }>(filas: T[]) => {
+    const mapa = coincidencias as Map<string, Coincidencia> | null;
+    if (!mapa) return filas.map((f) => ({ fila: f, coincidencia: undefined as Coincidencia | undefined }));
+    return filas
+      .map((f) => ({ fila: f, coincidencia: mapa.get(f.id) }))
+      .sort((a, b) => ORDEN_COINCIDENCIA[a.coincidencia ?? "parecida"] - ORDEN_COINCIDENCIA[b.coincidencia ?? "parecida"]);
+  };
+
   if (filtro.rol === "supervisor") {
+    let ids: string[] | undefined = cedula ? [cedula] : undefined;
+    if (!ids && texto) {
+      ids = await porTexto(
+        await prisma.supervisor.findMany({
+          where: { empresaId: ctx.empresaId },
+          select: { id: true, usuario: { select: { nombre: true } } },
+          take: MAX_CANDIDATOS,
+        }),
+      );
+    }
     const supervisores = await prisma.supervisor.findMany({
-      where: {
-        empresaId: ctx.empresaId,
-        ...(texto ? { usuario: { nombre: { contains: texto, mode: "insensitive" } } } : {}),
-      },
+      where: { empresaId: ctx.empresaId, ...(ids ? { id: { in: ids } } : {}) },
       select: { id: true, usuario: { select: usuarioSelect } },
       orderBy: { usuario: { nombre: "asc" } },
       take: LIMITE_LISTADO,
     });
-    return supervisores.map((s: any) => ({
+    return conCoincidencia(supervisores as any[]).map(({ fila: s, coincidencia }) => ({
       id: s.id,
       tipo: "supervisor" as const,
       nombre: s.usuario.nombre,
       activo: s.usuario.activo,
+      ...(coincidencia ? { coincidencia } : {}),
       ...(filtro.incluirContacto
         ? { telefono: s.usuario.telefono?.toString() ?? null, correo: s.usuario.correo ?? null }
         : {}),
@@ -62,12 +170,19 @@ export async function listarPersonal(
   }
 
   if (filtro.conjuntoId) await conjuntoAccesible(prisma, ctx, filtro.conjuntoId);
+  const delConjunto = filtro.conjuntoId ? { conjuntos: { some: { nit: filtro.conjuntoId } } } : {};
+  let ids: string[] | undefined = cedula ? [cedula] : undefined;
+  if (!ids && texto) {
+    ids = await porTexto(
+      await prisma.operario.findMany({
+        where: { empresaId: ctx.empresaId, ...delConjunto },
+        select: { id: true, usuario: { select: { nombre: true } } },
+        take: MAX_CANDIDATOS,
+      }),
+    );
+  }
   const operarios = await prisma.operario.findMany({
-    where: {
-      empresaId: ctx.empresaId,
-      ...(filtro.conjuntoId ? { conjuntos: { some: { nit: filtro.conjuntoId } } } : {}),
-      ...(texto ? { usuario: { nombre: { contains: texto, mode: "insensitive" } } } : {}),
-    },
+    where: { empresaId: ctx.empresaId, ...delConjunto, ...(ids ? { id: { in: ids } } : {}) },
     select: {
       id: true,
       funciones: true,
@@ -81,11 +196,12 @@ export async function listarPersonal(
     orderBy: { usuario: { nombre: "asc" } },
     take: LIMITE_LISTADO,
   });
-  return operarios.map((o: any) => ({
+  return conCoincidencia(operarios as any[]).map(({ fila: o, coincidencia }) => ({
     id: o.id,
     tipo: "operario" as const,
     nombre: o.usuario.nombre,
     activo: o.usuario.activo,
+    ...(coincidencia ? { coincidencia } : {}),
     funciones: o.funciones,
     conjuntos: o.conjuntos.map((c: any) => ({ conjuntoId: c.nit, nombre: c.nombre })),
     plazas: o.necesidadesOcupadas.map((p: any) => ({
@@ -269,39 +385,62 @@ export async function asignarPlaza(
   return { asignado: true, cronograma: out?.cronograma ?? null };
 }
 
-export async function previsualizarLiberarPlaza(
-  prisma: PrismaClient,
-  ctx: ContextoAccion,
-  params: { conjuntoId: string; plazaId: number },
-) {
+type ParamsLiberarPlaza = { conjuntoId: string; plazaId: number; desvincularDelConjunto?: boolean };
+
+/** Plazas activas que el titular ocupa en el conjunto, además de esta. */
+function otrasPlazasDelTitular(prisma: PrismaClient, conjuntoId: string, operarioId: string, plazaId: number) {
+  return prisma.conjuntoNecesidadOperario.count({
+    where: { conjuntoId, operarioId, activo: true, id: { not: plazaId } },
+  });
+}
+
+export async function previsualizarLiberarPlaza(prisma: PrismaClient, ctx: ContextoAccion, params: ParamsLiberarPlaza) {
   await asegurarPermiso(prisma, ctx, "conjuntos.gestionar");
   const conjunto = await conjuntoAccesible(prisma, ctx, params.conjuntoId);
   const plaza = await plazaDelConjunto(prisma, conjunto.nit, params.plazaId);
   if (!plaza.operarioId) throw errorAplicacion(409, `La plaza "${plaza.etiqueta}" ya está vacante.`, "CONFLICTO");
   const titular = await prisma.usuario.findUnique({ where: { id: plaza.operarioId }, select: { nombre: true } });
+  const nombre = titular?.nombre ?? "el titular";
+  if (params.desvincularDelConjunto && (await otrasPlazasDelTitular(prisma, conjunto.nit, plaza.operarioId, plaza.id))) {
+    throw errorAplicacion(409, `${nombre} ocupa otra plaza en "${conjunto.nombre}"; libérala también para quitarlo del conjunto.`, "CONFLICTO");
+  }
   const pendientes = await actividadesPendientesDePlaza(prisma, plaza.id);
   return {
-    resumen: `La plaza "${plaza.etiqueta}" de "${conjunto.nombre}" quedará vacante; ${titular?.nombre ?? "el titular"} deja de ocuparla. ${pendientes} actividad(es) pendiente(s) quedarán sin operario hasta que se asigne a alguien.`,
+    resumen: `La plaza "${plaza.etiqueta}" de "${conjunto.nombre}" quedará vacante; ${nombre} deja de ocuparla${
+      params.desvincularDelConjunto ? " y deja de estar vinculado al conjunto" : " pero sigue vinculado al conjunto (usa desvincularDelConjunto para quitarlo)"
+    }. ${pendientes} actividad(es) pendiente(s) quedarán sin operario hasta que se asigne a alguien.`,
     impacto: {
       conjunto: conjunto.nombre,
       plaza: plaza.etiqueta,
       titularQueSale: titular?.nombre ?? null,
+      quitaDelConjunto: Boolean(params.desvincularDelConjunto),
       actividadesPendientesSinOperario: pendientes,
     },
   };
 }
 
-export async function liberarPlaza(
-  prisma: PrismaClient,
-  ctx: ContextoAccion,
-  params: { conjuntoId: string; plazaId: number },
-) {
+export async function liberarPlaza(prisma: PrismaClient, ctx: ContextoAccion, params: ParamsLiberarPlaza) {
   await asegurarPermiso(prisma, ctx, "conjuntos.gestionar");
   const conjunto = await conjuntoAccesible(prisma, ctx, params.conjuntoId);
-  const out: any = await new ConjuntoNecesidadService(prisma, conjunto.nit, actorAuditoria(ctx)).liberarOperario(
-    params.plazaId,
-  );
-  return { liberada: true, cronograma: out?.cronograma ?? null };
+  // Liberar y quitar del conjunto van juntos: todo o nada.
+  return ejecutarEnTransaccion(prisma, async (tx) => {
+    const db = clienteDeLote(tx);
+    const plaza = await plazaDelConjunto(db, conjunto.nit, params.plazaId);
+    const titularId = plaza.operarioId;
+    const out: any = await new ConjuntoNecesidadService(db, conjunto.nit, actorAuditoria(ctx)).liberarOperario(params.plazaId);
+    let quitadoDelConjunto = false;
+    if (params.desvincularDelConjunto && titularId) {
+      if (await otrasPlazasDelTitular(db, conjunto.nit, titularId, plaza.id)) {
+        throw errorAplicacion(409, "El titular ocupa otra plaza en el conjunto; libérala también.", "CONFLICTO");
+      }
+      await new GerenteService(db, ctx.empresaId, actorAuditoria(ctx)).quitarOperarioDeConjunto({
+        conjuntoId: conjunto.nit,
+        operarioId: titularId,
+      });
+      quitadoDelConjunto = true;
+    }
+    return { liberada: true, quitadoDelConjunto, cronograma: out?.cronograma ?? null };
+  });
 }
 
 /* ------------------------------ crear operarios ------------------------------ */

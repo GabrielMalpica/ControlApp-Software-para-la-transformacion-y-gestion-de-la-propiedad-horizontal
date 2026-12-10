@@ -587,6 +587,11 @@ export function crearRouterOAuth(deps: DependenciasOAuth): Router {
         if (!fila || fila.conexion.clienteId !== clientId || fila.revocadoEn) {
           return errorOAuth(res, 400, "invalid_grant", "Refresh token inválido.");
         }
+        // Reuso: pasada la gracia es señal de robo (se revoca todo); dentro de
+        // la gracia son renovaciones casi simultaneas del mismo cliente (un
+        // reintento por red, dos peticiones a la vez) y se atienden: antes se
+        // respondia invalid_grant y el cliente daba la sesion por vencida.
+        let dentroDeGracia = false;
         if (fila.usadoEn) {
           if (Date.now() - fila.usadoEn.getTime() > GRACIA_REUSO_REFRESH_MS) {
             const conexion = await revocarConexion(fila.conexionId, "REUSO_REFRESH");
@@ -600,8 +605,9 @@ export function crearRouterOAuth(deps: DependenciasOAuth): Router {
                 data: { conexionId: fila.conexionId },
               })
               .catch(() => undefined);
+            return errorOAuth(res, 400, "invalid_grant", "Refresh token ya usado.");
           }
-          return errorOAuth(res, 400, "invalid_grant", "Refresh token ya usado.");
+          dentroDeGracia = true;
         }
         const conexion = fila.conexion;
         const vence = conexion.autorizadaEn.getTime() + config.vidaMaximaConexionSeg * 1_000;
@@ -620,11 +626,21 @@ export function crearRouterOAuth(deps: DependenciasOAuth): Router {
           }
           scopes = pedidos;
         }
-        const marcado = await prisma.mcpRefreshToken.updateMany({
-          where: { id: fila.id, usadoEn: null, revocadoEn: null },
-          data: { usadoEn: new Date() },
-        });
-        if (marcado.count !== 1) return errorOAuth(res, 400, "invalid_grant", "Refresh token ya usado.");
+        if (!dentroDeGracia) {
+          const marcado = await prisma.mcpRefreshToken.updateMany({
+            where: { id: fila.id, usadoEn: null, revocadoEn: null },
+            data: { usadoEn: new Date() },
+          });
+          if (marcado.count !== 1) {
+            // Otra renovacion con el mismo token gano por milisegundos: si no
+            // fue una revocacion, es la misma situacion de la gracia.
+            const actual = await prisma.mcpRefreshToken.findUnique({
+              where: { id: fila.id },
+              select: { usadoEn: true, revocadoEn: true },
+            });
+            if (!actual?.usadoEn || actual.revocadoEn) return errorOAuth(res, 400, "invalid_grant", "Refresh token inválido.");
+          }
+        }
         return emitirTokens(res, conexion, scopes);
       }
 

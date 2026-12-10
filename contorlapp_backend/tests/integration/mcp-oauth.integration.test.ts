@@ -504,6 +504,31 @@ describe("renovacion, revocacion y kill switch", () => {
     expect(despues.status).toBe(401);
   });
 
+  test("dos renovaciones casi simultaneas con el mismo refresh no tumban la sesion", async () => {
+    const { app, prisma } = montar();
+    const { refresh_token } = await conectar(app);
+    const primera = await request(app).post("/oauth/token").type("form").send({
+      grant_type: "refresh_token",
+      refresh_token,
+      client_id: CLAUDE_ID,
+    });
+    expect(primera.status).toBe(200);
+
+    // El cliente reintenta con el mismo token segundos despues (dentro de la gracia).
+    const reintento = await request(app).post("/oauth/token").type("form").send({
+      grant_type: "refresh_token",
+      refresh_token,
+      client_id: CLAUDE_ID,
+    });
+    expect(reintento.status).toBe(200);
+    expect(reintento.body.access_token).toBeTruthy();
+    expect(reintento.body.refresh_token).not.toBe(primera.body.refresh_token);
+    expect(prisma.mcpConexion.filas[0].estado).toBe("ACTIVA");
+
+    const conReintento = await rpc(app, reintento.body.access_token, "tools/list");
+    expect(conReintento.status).toBe(200);
+  });
+
   test("no se pueden ampliar permisos al renovar", async () => {
     const { app } = montar();
     const { refresh_token } = await conectar(app, ["conjuntos:read"]);

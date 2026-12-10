@@ -35,8 +35,10 @@ describe("catalogo de herramientas MCP", () => {
 
   test("las herramientas con scope vacio son solo las de confirmaciones", () => {
     expect(HERRAMIENTAS.filter((h) => h.scope === "").map((h) => h.nombre).sort()).toEqual([
+      "cancelar_operacion",
       "confirmar_operacion",
       "estado_confirmacion",
+      "listar_operaciones_pendientes",
     ]);
   });
 
@@ -127,6 +129,8 @@ describe("catalogo de herramientas MCP", () => {
   "previsualizar_publicar_cronograma|cronograma:publicar|ALTO_RIESGO",
   "confirmar_operacion|-|ESCRITURA",
   "estado_confirmacion|-|LECTURA",
+  "listar_operaciones_pendientes|-|LECTURA",
+  "cancelar_operacion|-|ESCRITURA",
   "consultar_plan_esperanza|plan_esperanza:read|LECTURA",
   "previsualizar_guardado_plan_esperanza|plan_esperanza:write|ESCRITURA",
   "adjuntar_foto_plan_esperanza|plan_esperanza:write|ESCRITURA",
@@ -150,6 +154,8 @@ describe("catalogo de herramientas MCP", () => {
   "previsualizar_configuracion_piscinas|piscinas:write|ESCRITURA",
   "previsualizar_operacion_piscinas|piscinas:write|ESCRITURA",
   "previsualizar_hoja_vida_operarios|personal:hoja_vida|ESCRITURA",
+  "previsualizar_gestionar_conjuntos|conjuntos:write|ESCRITURA",
+  "subir_plano_conjunto|conjuntos:write|ESCRITURA",
 ]
 `);
   });

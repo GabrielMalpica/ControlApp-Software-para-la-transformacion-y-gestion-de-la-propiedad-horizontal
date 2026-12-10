@@ -5,6 +5,7 @@
 // exige tests/unit/mcp-catalogo.unit.test.ts). Guia:
 // docs/mcp/MCP_INTEGRATION_GUIDELINES.md.
 import { herramientasCambio } from "./herramientas/cambios";
+import { herramientasConjuntosGestion } from "./herramientas/conjuntosGestion";
 import { herramientasConsulta } from "./herramientas/consultas";
 import { herramientasMasivas } from "./herramientas/masivas";
 import { herramientasModulos } from "./herramientas/modulos";
@@ -17,6 +18,7 @@ export const HERRAMIENTAS: DefinicionHerramienta[] = [
   ...herramientasPlanEsperanza,
   ...herramientasMasivas,
   ...herramientasModulos,
+  ...herramientasConjuntosGestion,
 ];
 
 /**
@@ -60,9 +62,13 @@ export const DECISIONES_POR_MODULO: Record<string, DecisionModulo> = {
   conjuntos: {
     expuesto: true,
     motivo:
-      "Lectura y creación con confirmación, también en lote con su estructura, operarios y preventivas (la misma carga de la plantilla de Excel). Valor del contrato, mapa, editar y eliminar quedan en la app.",
+      "Lectura, creación (también en lote con su estructura, operarios y preventivas, la misma carga de la plantilla de Excel) y cambios en conjuntos existentes por lote de acciones con confirmación: datos y fechas del contrato, horarios, punto del mapa, agregar o renombrar lugares, vincular o quitar operarios, plazas, preventivas e inactivar (esto último con aprobación en ControlApp). Valor del contrato, administrador por edición, mover o borrar lugares y eliminar quedan en la app.",
   },
-  mapa_areas: { expuesto: false, motivo: "Planos y archivos: solo en la app." },
+  mapa_areas: {
+    expuesto: true,
+    motivo:
+      "Solo subir o reemplazar el plano del conjunto (imagen JPG/PNG validada por su contenido), en Base64 o con un enlace de un solo uso de 30 minutos que el gerente abre en su navegador. Leer o descargar el plano y los demás archivos quedan en la app.",
+  },
   compromisos: {
     expuesto: true,
     motivo:

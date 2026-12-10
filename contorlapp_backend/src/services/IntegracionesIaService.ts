@@ -5,8 +5,9 @@
 // aprobacion de operaciones de alto riesgo. Ver docs/mcp/arquitectura.md.
 import type { PrismaClient } from "@prisma/client";
 
-import { ESTADOS_CONFIRMACION, VIGENCIA_TRAS_APROBAR_MS } from "../mcp/confirmaciones";
+import { aprobarYEjecutar, ESTADOS_CONFIRMACION, rechazarConfirmacion } from "../mcp/confirmaciones";
 import { invalidarEstadoMcp } from "../mcp/estado";
+import { OPERACIONES_CONFIRMABLES } from "../mcp/operaciones";
 import { CATALOGO_SCOPES, parsearScopes } from "../mcp/scopes";
 import { AuditoriaService } from "./AuditoriaService";
 
@@ -206,36 +207,56 @@ export class IntegracionesIaService {
   }
 
   /**
-   * Aprobar no ejecuta: habilita que la IA llame confirmar_operacion durante
-   * 15 minutos. Solo el gerente dueno de la conexion decide.
+   * Aprobar EJECUTA la operacion en ese momento (vuelve a previsualizar y, si
+   * los datos cambiaron, no hace nada): la IA no tiene que volver a llamar.
+   * Rechazar la descarta. Solo el gerente dueno de la conexion decide.
    */
   async decidir(actor: ActorPanel, confirmacionId: string, decision: "aprobar" | "rechazar") {
-    const conf = await this.prisma.mcpConfirmacion.findFirst({
-      where: { id: confirmacionId, empresaId: actor.empresaId },
-      select: { id: true, usuarioId: true, estado: true, expiraEn: true, resumen: true, conexionId: true },
-    });
-    if (!conf || conf.usuarioId !== actor.id) throw httpError(404, "Aprobación no encontrada.");
-    if (conf.estado !== ESTADOS_CONFIRMACION.PENDIENTE_APROBACION || conf.expiraEn.getTime() <= Date.now()) {
-      throw httpError(409, "Esta solicitud ya no está pendiente.");
+    if (decision === "rechazar") {
+      const conf = await rechazarConfirmacion(this.prisma, actor, confirmacionId).catch(traducirError);
+      await this.auditoria(actor, "MCP_RECHAZAR_OPERACION", conf.conexionId, `Rechazó: ${conf.resumen}`.slice(0, 500), {
+        confirmacionId,
+      });
+      return { ok: true, estado: ESTADOS_CONFIRMACION.RECHAZADA, mensaje: "Operación rechazada: no se hizo nada." };
     }
-    const aprobar = decision === "aprobar";
-    const cambio = await this.prisma.mcpConfirmacion.updateMany({
-      where: { id: conf.id, estado: ESTADOS_CONFIRMACION.PENDIENTE_APROBACION },
-      data: {
-        estado: aprobar ? ESTADOS_CONFIRMACION.APROBADA : ESTADOS_CONFIRMACION.RECHAZADA,
-        decididaPorId: actor.id,
-        decididaEn: new Date(),
-        ...(aprobar ? { expiraEn: new Date(Date.now() + VIGENCIA_TRAS_APROBAR_MS) } : {}),
-      },
-    });
-    if (cambio.count !== 1) throw httpError(409, "Esta solicitud ya no está pendiente.");
-    await this.auditoria(
-      actor,
-      aprobar ? "MCP_APROBAR_OPERACION" : "MCP_RECHAZAR_OPERACION",
-      conf.conexionId,
-      `${aprobar ? "Aprobó" : "Rechazó"}: ${conf.resumen}`.slice(0, 500),
-      { confirmacionId: conf.id },
-    );
-    return { ok: true, estado: aprobar ? ESTADOS_CONFIRMACION.APROBADA : ESTADOS_CONFIRMACION.RECHAZADA };
+    try {
+      const hecho = await aprobarYEjecutar(this.prisma, OPERACIONES_CONFIRMABLES, actor, confirmacionId);
+      await this.auditoria(actor, "MCP_APROBAR_OPERACION", hecho.conexionId, `Aprobó y se ejecutó: ${hecho.resumen}`.slice(0, 500), {
+        confirmacionId,
+      });
+      return { ok: true, estado: ESTADOS_CONFIRMACION.EJECUTADA, mensaje: `Listo: ${hecho.resumen}`.slice(0, 600) };
+    } catch (err) {
+      const conf = await this.prisma.mcpConfirmacion.findFirst({
+        where: { id: confirmacionId, empresaId: actor.empresaId, usuarioId: actor.id },
+        select: { conexionId: true, resumen: true, decididaPorId: true },
+      });
+      // Si llego a intentarse (la tomo esta aprobacion), queda en la auditoria aunque fallara.
+      if (conf?.decididaPorId === actor.id) {
+        await this.auditoria(
+          actor,
+          "MCP_APROBAR_OPERACION",
+          conf.conexionId,
+          `Aprobó, pero no se ejecutó: ${conf.resumen}`.slice(0, 500),
+          { confirmacionId, error: err instanceof Error ? err.message.slice(0, 300) : "error" },
+        ).catch(() => undefined);
+      }
+      return traducirError(err);
+    }
   }
+}
+
+/**
+ * Los errores de la operacion llegan con su mensaje (reglas de la app, datos
+ * que cambiaron): se muestran al gerente tal cual, con estado HTTP.
+ */
+function traducirError(err: unknown): never {
+  const e = err as { status?: number; code?: string; message?: string };
+  if (typeof e?.status === "number") {
+    const mensaje =
+      e.code === "ESTADO_CAMBIO"
+        ? "No se ejecutó: los datos cambiaron desde que el asistente la preparó. Pídele que la vuelva a previsualizar."
+        : `No se ejecutó: ${e.message ?? "error"}`;
+    throw httpError(e.status >= 500 ? 409 : e.status, mensaje);
+  }
+  throw err;
 }

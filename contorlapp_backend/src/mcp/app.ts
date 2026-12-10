@@ -12,6 +12,7 @@ import { registroDeAcceso } from "../middlewares/access-log.middleware";
 import { distributedRateLimit } from "../middlewares/rate-limit.middleware";
 import type { ConfigMcp } from "./config";
 import { crearRouterOAuth, type DependenciasOAuth } from "./oauth/servidorAutorizacion";
+import { crearRouterPlano } from "./planoPublico";
 import { montarMcp } from "./servidorMcp";
 
 export function crearAppMcp(deps: DependenciasOAuth & { prisma: PrismaClient; config: ConfigMcp }) {
@@ -42,6 +43,9 @@ export function crearAppMcp(deps: DependenciasOAuth & { prisma: PrismaClient; co
   });
 
   app.use(crearRouterOAuth(deps));
+  // Enlace de un solo uso para que el gerente suba el plano de un conjunto
+  // desde su navegador (la IA no puede enviar los bytes de una imagen adjunta).
+  app.use(crearRouterPlano({ prisma: deps.prisma, config: deps.config }));
 
   const limiteMcp = distributedRateLimit({
     name: "mcp:http:ip",

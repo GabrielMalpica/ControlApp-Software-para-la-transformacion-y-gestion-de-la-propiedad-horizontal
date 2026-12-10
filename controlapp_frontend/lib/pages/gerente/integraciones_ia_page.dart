@@ -30,6 +30,9 @@ class _IntegracionesIaPageState extends State<IntegracionesIaPage> {
   List<ConexionIa> _conexiones = const [];
   List<AprobacionIa> _aprobaciones = const [];
 
+  /// Aprobación que se está ejecutando (aprobar la ejecuta en el servidor).
+  String? _decidiendo;
+
   @override
   void initState() {
     super.initState();
@@ -117,18 +120,33 @@ class _IntegracionesIaPageState extends State<IntegracionesIaPage> {
   }
 
   Future<void> _decidir(AprobacionIa aprobacion, bool aprobar) async {
+    if (_decidiendo != null) return;
     if (aprobar) {
       final ok = await _confirmar(
         'Aprobar operación',
-        '${aprobacion.cliente} pidió: ${aprobacion.resumen}\n\nSi la apruebas, el asistente podrá ejecutarla durante los próximos 15 minutos.',
-        'Aprobar',
+        '${aprobacion.cliente} pidió: ${aprobacion.resumen}\n\nSi la apruebas, se ejecuta ahora mismo con las reglas de ControlApp. Si algo cambió desde que el asistente la preparó, no se hace nada.',
+        'Aprobar y ejecutar',
       );
       if (!ok) return;
     }
-    await _ejecutar(
-      () => _api.decidir(aprobacion.id, aprobar: aprobar),
-      aprobar ? 'Operación aprobada.' : 'Operación rechazada.',
-    );
+    setState(() => _decidiendo = aprobacion.id);
+    try {
+      final mensaje = await _api.decidir(aprobacion.id, aprobar: aprobar);
+      if (!mounted) return;
+      AppFeedback.showInfo(
+        context,
+        message:
+            mensaje ??
+            (aprobar ? 'Operación ejecutada.' : 'Operación rechazada.'),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppFeedback.showError(context, message: AppError.messageOf(e));
+    } finally {
+      if (mounted) setState(() => _decidiendo = null);
+    }
+    // Aprobada, rechazada o fallida, ya no está pendiente.
+    await _cargar();
   }
 
   Future<void> _editarPermisos(ConexionIa conexion) async {
@@ -302,13 +320,26 @@ class _IntegracionesIaPageState extends State<IntegracionesIaPage> {
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
                               TextButton(
-                                onPressed: () => _decidir(a, false),
+                                onPressed: _decidiendo == null
+                                    ? () => _decidir(a, false)
+                                    : null,
                                 child: const Text('Rechazar'),
                               ),
                               const SizedBox(width: 8),
                               ElevatedButton(
-                                onPressed: () => _decidir(a, true),
-                                child: const Text('Aprobar'),
+                                onPressed: _decidiendo == null
+                                    ? () => _decidir(a, true)
+                                    : null,
+                                child: _decidiendo == a.id
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          semanticsLabel: 'Ejecutando',
+                                        ),
+                                      )
+                                    : const Text('Aprobar'),
                               ),
                             ],
                           ),

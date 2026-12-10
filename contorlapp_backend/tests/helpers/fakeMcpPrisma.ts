@@ -1,6 +1,6 @@
 // Prisma en memoria con lo justo para el flujo OAuth + MCP de las pruebas.
-// Soporta filtros por igualdad, `null`, `{ in: [...] }`, `{ lt }` y
-// `{ contains }`, que es lo que usan los modulos del MCP.
+// Soporta filtros por igualdad, `null`, `{ in: [...] }`, `{ lt }`, `{ gt }`
+// y `{ contains }`, que es lo que usan los modulos del MCP.
 import { randomUUID } from "crypto";
 
 type Fila = Record<string, any>;
@@ -16,8 +16,15 @@ function coincide(fila: Fila, where: Fila | undefined): boolean {
     if (typeof condicion === "object") {
       if ("in" in condicion) return (condicion.in as unknown[]).includes(valor);
       if ("lt" in condicion) return valor < condicion.lt;
+      if ("gt" in condicion) return valor > condicion.gt;
       if ("contains" in condicion) {
         return String(valor ?? "").toLowerCase().includes(String(condicion.contains).toLowerCase());
+      }
+      if ("path" in condicion) {
+        // Filtro por una llave de una columna JSON (parametros.conjuntoId).
+        let v: any = valor;
+        for (const k of condicion.path as string[]) v = v?.[k];
+        return v === condicion.equals;
       }
       if ("equals" in condicion) {
         return String(valor ?? "").toLowerCase() === String(condicion.equals).toLowerCase();
@@ -100,6 +107,20 @@ export function crearFakeMcpPrisma(semilla: SemillaMcp = {}) {
   const conexiones = tabla("mcpConexion");
   const refresh = tabla("mcpRefreshToken");
   const notificaciones: Fila[] = [];
+  const tablaConfirmaciones = tabla("mcpConfirmacion");
+  const conConexion = (fila: Fila | null, opciones: { include?: Fila; select?: Fila }) => {
+    if (!fila || !(opciones.include?.conexion || opciones.select?.conexion)) return fila;
+    return { ...fila, conexion: conexiones.filas.find((c) => c.id === fila.conexionId) ?? null };
+  };
+  const confirmaciones = {
+    ...tablaConfirmaciones,
+    async findFirst(opciones: { where?: Fila; include?: Fila; select?: Fila } = {}) {
+      return conConexion(await tablaConfirmaciones.findFirst(opciones), opciones);
+    },
+    async findUnique(opciones: { where: Fila; include?: Fila; select?: Fila }) {
+      return conConexion(await tablaConfirmaciones.findUnique(opciones), opciones);
+    },
+  };
 
   const prisma: any = {
     usuario: {
@@ -144,7 +165,7 @@ export function crearFakeMcpPrisma(semilla: SemillaMcp = {}) {
     },
     mcpClienteRegistrado: tabla("mcpClienteRegistrado"),
     mcpInvocacion: tabla("mcpInvocacion"),
-    mcpConfirmacion: tabla("mcpConfirmacion"),
+    mcpConfirmacion: confirmaciones,
     auditoriaEvento: tabla("auditoriaEvento"),
     compromisoConjunto: tabla("compromisoConjunto"),
     async $executeRaw() {

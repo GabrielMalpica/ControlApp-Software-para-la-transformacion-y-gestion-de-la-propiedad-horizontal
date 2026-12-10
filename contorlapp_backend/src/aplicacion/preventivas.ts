@@ -35,7 +35,20 @@ import { LugarMcpDTO, MapaLugares } from "./lugares";
 import { asegurarPermiso, conjuntoAccesible } from "./politicas";
 
 /** Mismo permiso que las rutas de preventivas de la app (src/routes/DefinicionPreventiva.ts). */
-const PERMISO_PREVENTIVAS = "cronograma.publicar";
+export const PERMISO_PREVENTIVAS = "cronograma.publicar";
+
+/**
+ * Preventivas de UN conjunto en un lote por encima de las cuales se pide la
+ * aprobación del gerente en ControlApp. Un conjunto grande se monta con más
+ * de cien rutinas: el umbral es por conjunto, no por lote.
+ */
+export const PREVENTIVAS_POR_CONJUNTO_SIN_APROBACION = 150;
+
+export function preventivasRequierenAprobacion(filas: ReadonlyArray<{ conjuntoId: string }>): boolean {
+  const porConjunto = new Map<string, number>();
+  for (const f of filas) porConjunto.set(f.conjuntoId, (porConjunto.get(f.conjuntoId) ?? 0) + 1);
+  return [...porConjunto.values()].some((n) => n > PREVENTIVAS_POR_CONJUNTO_SIN_APROBACION);
+}
 const FECHAS_EXPLICITAS = new Set<Frecuencia>([
   Frecuencia.BIMESTRAL,
   Frecuencia.TRIMESTRAL,
@@ -222,7 +235,7 @@ type FilaHecha = {
 };
 
 /** Valida y crea cada fila en `tx`. No lanza por filas: devuelve sus errores. */
-async function procesarPreventivas(
+export async function procesarPreventivas(
   prisma: PrismaClient,
   tx: Prisma.TransactionClient,
   ctx: ContextoAccion,

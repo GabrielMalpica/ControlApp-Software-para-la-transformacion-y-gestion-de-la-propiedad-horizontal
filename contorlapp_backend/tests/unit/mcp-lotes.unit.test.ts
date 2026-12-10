@@ -321,8 +321,13 @@ describe("umbrales y referencias", () => {
   test("los lotes grandes o con reemplazos esperan la aprobacion en ControlApp", () => {
     const op = (nombre: string) => OPERACIONES_CONFIRMABLES.get(nombre)!;
     const filas = (n: number, extra = {}) => ({ filas: Array.from({ length: n }, () => ({ ...extra })) });
-    expect(op("crear_preventivas").requiereAprobacionHumana(filas(UMBRALES_APROBACION.preventivas))).toBe(false);
-    expect(op("crear_preventivas").requiereAprobacionHumana(filas(UMBRALES_APROBACION.preventivas + 1))).toBe(true);
+    // Preventivas: el umbral es por conjunto (montar uno grande lleva más de cien).
+    const prev = (porConjunto: number[]) => ({
+      filas: porConjunto.flatMap((n, i) => Array.from({ length: n }, () => ({ conjuntoId: `c${i}` }))),
+    });
+    expect(op("crear_preventivas").requiereAprobacionHumana(prev([UMBRALES_APROBACION.preventivasPorConjunto]))).toBe(false);
+    expect(op("crear_preventivas").requiereAprobacionHumana(prev([120, 120]))).toBe(false);
+    expect(op("crear_preventivas").requiereAprobacionHumana(prev([UMBRALES_APROBACION.preventivasPorConjunto + 1]))).toBe(true);
     expect(op("crear_correctivas").requiereAprobacionHumana(filas(UMBRALES_APROBACION.correctivas + 1))).toBe(true);
     expect(op("seguimiento_compromisos").requiereAprobacionHumana(filas(UMBRALES_APROBACION.avancesCompromisos + 1))).toBe(true);
     expect(op("asignar_administradores").requiereAprobacionHumana(filas(1, { reemplazar: false }))).toBe(false);

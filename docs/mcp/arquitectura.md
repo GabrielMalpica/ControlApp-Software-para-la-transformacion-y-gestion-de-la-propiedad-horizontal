@@ -57,11 +57,11 @@ Administrador, jefe de operaciones, supervisor, operario y residente reciben `ac
 6. **Conexión y código.** Se crea o actualiza `McpConexion` (una por gerente y cliente). Se emite un código de un solo uso, válido 2 minutos y guardado como hash, con `iss` y `state`.
 7. **`/oauth/token`:**
    - Valida el código, el `client_id`, el `redirect_uri`, el `code_verifier` (PKCE) y el `resource` (RFC 8707).
-   - Emite un access token JWT de 10 minutos y un refresh token opaco.
+   - Emite un access token JWT de 60 minutos (`MCP_ACCESS_TOKEN_MINUTOS`, 2–60) y un refresh token opaco.
    - El refresh se guarda como hash y **rota en cada uso**.
-   - Si se reutiliza un refresh pasados 30 s de gracia, o un código ya usado, la conexión se revoca y el gerente recibe un aviso.
+   - Dos renovaciones casi simultáneas con el mismo refresh (el cliente reintenta o abre dos peticiones) reciben tokens nuevos si llegan dentro de 30 s de gracia; antes la segunda tumbaba la sesión. Un refresh reutilizado pasados esos 30 s, o un código ya usado, revoca la conexión y avisa al gerente.
    - Al renovar no se pueden ampliar permisos.
-   - La conexión vence a los 30 días de autorizada; después hay que volver a autorizar.
+   - El refresh vence tras 30 días sin uso (`MCP_REFRESH_INACTIVIDAD_DIAS`) y la conexión a los 90 días de autorizada (`MCP_CONEXION_MAX_DIAS`); después hay que volver a autorizar.
 8. **Revocación.** Un cliente que desconecta llama `/oauth/revoke` (RFC 7009) y la conexión queda revocada.
 
 ## Scopes (`src/mcp/scopes.ts`)
@@ -84,14 +84,17 @@ El catálogo completo está en `src/mcp/catalogo.ts`; una prueba de instantánea
 - **Escritura directa y acotada**: novedad de asistencia, movimiento de insumo y crear compromiso.
   - Las instrucciones piden a la IA confirmar con el gerente antes de ejecutarlas.
   - La novedad está marcada `destructiveHint` porque reemplaza el registro del día, y Claude la pide confirmar siempre.
-- **Previsualizar y luego confirmar** (`src/mcp/confirmaciones.ts`): trasladar operario, asignar o liberar plaza, crear operarios (lote de hasta 50), crear conjunto, publicar cronograma y las operaciones masivas (ver más abajo).
+- **Previsualizar y luego confirmar** (`src/mcp/confirmaciones.ts`): trasladar operario, asignar o liberar plaza, crear operarios (lote de hasta 50), crear conjunto, gestionar conjuntos existentes, publicar cronograma y las operaciones masivas (ver más abajo).
   - `previsualizar_*` no escribe nada. Devuelve un `confirmacionId` y el impacto (actividades que cambian, plazas que quedan vacantes...).
   - `confirmar_operacion` (`destructiveHint`, el cliente siempre pide permiso) ejecuta **los parámetros guardados**.
-  - El `confirmacionId` es de un solo uso, solo vale en la misma conexión y vence en 10 minutos.
+  - El `confirmacionId` solo vale para el gerente que lo pidió y vence en 60 minutos (`VIGENCIA_CONFIRMAR_MS`). Se ejecuta una sola vez: confirmarlo otra vez devuelve el resultado guardado con `yaEjecutada: true`, sin repetir nada.
   - Antes de ejecutar se vuelve a previsualizar. Si el impacto cambió, aborta con `ESTADO_CAMBIO`.
-- **Alto riesgo**: publicar cronograma, lotes de más de 10 operarios y los lotes grandes de la tabla de operaciones masivas.
-  - Quedan `PENDIENTE_APROBACION` hasta que el gerente los aprueba **dentro de ControlApp** (panel y campanita).
+- **Alto riesgo**: publicar cronograma, lotes de más de 10 operarios, cualquier acción sensible de un lote y los lotes grandes de la tabla de operaciones masivas.
+  - Quedan `PENDIENTE_APROBACION` hasta 24 horas (`VIGENCIA_APROBACION_MS`) esperando al gerente **dentro de ControlApp** (panel y campanita).
+  - **Aprobar ejecuta en ese momento** (`aprobarYEjecutar`): vuelve a revisar que el MCP siga encendido, que el gerente siga habilitado, que la conexión siga activa y con el permiso, vuelve a previsualizar (si cambió, `ESTADO_CAMBIO` y queda invalidada) y ejecuta con origen MCP en la auditoría. Antes, aprobar solo habilitaba la confirmación 15 minutos y la IA tenía que volver a llamar `confirmar_operacion`; si no lo hacía, no se creaba nada (así se "aprobaron" 59 preventivas que nunca se crearon).
+  - La IA se entera con `estado_confirmacion` (`EJECUTADA` + resultado, o el error) o con `confirmar_operacion`, que devuelve el resultado ya ejecutado.
   - Ninguna instrucción inyectada puede saltarse este paso, porque la aprobación ocurre fuera del alcance de la IA.
+- **Pendientes.** `listar_operaciones_pendientes` muestra lo que espera confirmación o aprobación (de todas las conexiones del gerente) y `cancelar_operacion` lo descarta (`CANCELADA`); lo ya ejecutado no se cancela. Las instrucciones piden cancelar antes de rehacer una operación, para no dejar dos pendientes que hacen lo mismo.
 - **Bloqueado** (no existen por MCP):
   - eliminar cualquier cosa;
   - roles, permisos y contraseñas;
@@ -119,7 +122,7 @@ Para que un gerente cargue o actualice mucho de una vez sin manejar el navegador
 | Previsualización | Scope | Máximo por lote | Aprobación en la app |
 |---|---|---|---|
 | `previsualizar_cargar_conjuntos`: conjunto + horarios + ubicaciones/zonas/áreas + operarios nuevos o existentes + preventivas con insumos, maquinaria y herramientas + administrador y supervisor | `conjuntos:write` (y el permiso `usuarios.gestionar` de la app si trae operarios nuevos) | 10 conjuntos; por conjunto, 60 operarios nuevos y 300 preventivas | más de 3 conjuntos o más de 10 operarios nuevos |
-| `previsualizar_crear_preventivas` | `tareas:write` | 300 | más de 25 |
+| `previsualizar_crear_preventivas` | `tareas:write` | 300 | más de 150 en un mismo conjunto (`PREVENTIVAS_POR_CONJUNTO_SIN_APROBACION`; un conjunto nuevo trae decenas) |
 | `previsualizar_crear_correctivas` | `tareas:write` | 100 | más de 10 |
 | `previsualizar_crear_compromisos` | `compromisos:write` | 200 | más de 20 |
 | `previsualizar_seguimiento_compromisos` (avances y cierres; cerrar exige observación) | `compromisos:write` | 200 | más de 10 |
@@ -134,6 +137,44 @@ Detalles de la carga de conjuntos (`src/aplicacion/cargaConjuntos.ts`):
 - Un operario nuevo de un conjunto del lote puede usarse por cédula en las preventivas de los conjuntos siguientes del mismo lote.
 - Sin horarios, el conjunto queda con el horario por defecto. Programación `FESTIVO` y `DIARIA` con días no se aceptan en la carga.
 - Orden recomendado (lo repiten las instrucciones del servidor): supervisores y operarios, luego la carga de conjuntos y al final los administradores.
+
+## Conjuntos ya creados (`src/mcp/herramientas/conjuntosGestion.ts`)
+
+Antes, si un dato de un conjunto quedaba mal, la IA solo podía crearlo de nuevo, y como el NIT ya existía terminaba pidiendo borrarlo desde la app. Ahora un conjunto existente se arregla con un lote de acciones, y la carga y `previsualizar_crear_conjunto` responden a un NIT repetido diciendo que se use esta herramienta.
+
+`previsualizar_gestionar_conjuntos` (scope `conjuntos:write`, hasta 100 acciones) usa el mismo motor de acciones con alias que Comercial y Piscinas (`src/aplicacion/conjuntosLote.ts`):
+
+| Acción | Qué hace | Permiso de la app |
+|---|---|---|
+| `editar_datos` | Nombre, dirección, correo, servicios, consignas, valor agregado y fechas de contrato (`GerenteService.editarConjunto`) | `conjuntos.gestionar` |
+| `fijar_horarios` | Reemplaza el horario semanal; el impacto lo describe con las horas a la semana | `conjuntos.gestionar` |
+| `fijar_ubicacion_mapa` | Enlace de Google Maps o latitud/longitud, y radio de asistencia | `conjuntos.gestionar` |
+| `agregar_lugares` | Ubicaciones → zonas → áreas (mismo formato que la carga); reutiliza lo que ya existe, sin tildes ni mayúsculas (`EstructuraConjuntoService.completar`) | `conjuntos.gestionar` + `mapa_areas.gestionar` |
+| `renombrar_lugar` | Renombra una ubicación, zona o área sin chocar con un lugar hermano | `conjuntos.gestionar` + `mapa_areas.gestionar` |
+| `vincular_operario` / `desvincular_operario` | Agrega al conjunto o lo quita (deja vacantes sus plazas y avisa de tareas pendientes) | `conjuntos.gestionar` |
+| `crear_plaza` (con alias) / `asignar_plaza` / `liberar_plaza` | Plazas del conjunto; liberar puede además quitar al operario del conjunto | `conjuntos.gestionar` |
+| `crear_preventivas` | Preventivas del conjunto, pueden apuntar a plazas del mismo lote (`plazaIds: ["@p1"]`) | `cronograma.publicar` (como la carga de preventivas) |
+| `inactivar_conjunto` / `reactivar_conjunto` | Inactivar con fecha fin (hoy si no se da) y lo que queda pendiente; siempre pide aprobación | `conjuntos.gestionar` |
+
+- **Nunca borra** lugares, plazas ni conjuntos: renombrar, liberar e inactivar cubren los casos del análisis del gerente.
+- **Aprobación en la app**: más de 40 acciones (`UMBRALES_APROBACION.accionesConjuntos`), inactivar, o preventivas por encima del umbral por conjunto.
+- **Personas por referencia** (`operarioRef`, `operarioRefs`, `supervisorRef`, también dentro de `preventivas`); el esquema rechaza ids.
+- **Auditoría**: cada acción deja su `AuditoriaEvento` (OPERACION, Conjunto, EDITAR) con origen MCP; las preventivas registran las suyas.
+- `previsualizar_liberar_plaza` acepta `desvincularDelConjunto` (liberar y quitar del conjunto en una sola transacción; 409 si el operario ocupa otra plaza ahí).
+- **Plazas tras la carga**: la carga de conjuntos no crea plazas; las instrucciones piden crearlas después con `crear_plaza` y asignar a cada operario.
+- **Búsqueda de personal** (`listar_personal`): sin tildes ni mayúsculas, por palabras y con tolerancia a errores de escritura (`coincidencia`: `completa`, `parcial` o `parecida`, ordenado de mejor a peor), y filtro `cedula` exacto (5–15 dígitos) que nunca devuelve la cédula; la bitácora lo redacta.
+
+### Plano del conjunto (`subir_plano_conjunto`, `src/mcp/planoPublico.ts`)
+
+La IA de Claude.ai no puede pasar al servidor una imagen que el gerente adjuntó al chat, así que el plano se sube por un **enlace de un solo uso**:
+
+1. `subir_plano_conjunto` sin imagen crea una `McpConfirmacion` (`operacion = "subir_plano_conjunto"`, 30 minutos, solo el hash del token) y devuelve `https://<MCP>/plano/<id>/<token>`. Un enlace nuevo del mismo conjunto cancela el anterior.
+2. El gerente lo abre y elige el archivo (página sin JavaScript, CSP con nonce, 30 peticiones por minuto por IP).
+3. Al subir se vuelve a revisar todo como en una aprobación (MCP encendido, gerente habilitado, conexión activa con `conjuntos:write`), se guarda en `Conjunto.mapaConjunto*` con `guardarPlanoConjunto` (`src/aplicacion/planoConjunto.ts`, permiso `mapa_areas.gestionar`) y la confirmación queda `EJECUTADA`. Un archivo que no sirve no gasta el enlace.
+
+- Solo JPG o PNG, decidido por el contenido (`detectarFormato`), hasta 10 MB. Un PDF se rechaza pidiendo exportar la página como imagen (el visor del plano en la app es de imágenes); HEIC, WebP y otros, diciendo el formato.
+- Clientes que sí pueden mandar el archivo lo pasan en `imagenBase64` (hasta ~4 MB, por el límite del cuerpo JSON del MCP) y se guarda en la misma llamada. Los bytes no van a la bitácora.
+- La ruta `/plano/*` vive en el mismo servicio MCP: Caddy ya envía todo el dominio `mcp.` a ese servicio.
 
 ## Módulos por acciones: Cotizaciones, órdenes, Piscinas y hoja de vida (`src/mcp/herramientas/modulos.ts`)
 
@@ -224,6 +265,8 @@ npx jest tests/unit/mcp-lotes.unit.test.ts --runInBand
 TEST_DATABASE_URL=<base con "test"> npx jest tests/integration/mcp-lotes.db.test.ts --runInBand
 npx jest tests/unit/mcp-modulos.unit.test.ts --runInBand
 TEST_DATABASE_URL=<base con "test"> npx jest tests/integration/mcp-modulos.db.test.ts --runInBand
+npx jest tests/unit/mcp-conjuntos-gestion.unit.test.ts --runInBand
+TEST_DATABASE_URL=<base con "test"> npx jest tests/integration/mcp-conjuntos.db.test.ts --runInBand
 flutter test test/integracion_ia_model_test.dart
 ```
 

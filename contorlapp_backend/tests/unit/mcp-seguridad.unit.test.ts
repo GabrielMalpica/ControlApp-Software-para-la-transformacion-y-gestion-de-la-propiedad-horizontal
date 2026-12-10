@@ -13,9 +13,13 @@ import { AuditoriaService } from "../../src/services/AuditoriaService";
 import { redactar, ipTruncada } from "../../src/mcp/bitacora";
 import { leerConfigMcp, ErrorConfigMcp, type ConfigMcp } from "../../src/mcp/config";
 import {
+  aprobarYEjecutar,
+  cancelarConfirmacion,
   confirmarOperacion,
   crearConfirmacion,
+  estadoConfirmacion,
   hashCanonico,
+  listarPendientes,
   type ContextoConfirmacion,
   type OperacionConfirmable,
 } from "../../src/mcp/confirmaciones";
@@ -275,9 +279,9 @@ describe("confirmaciones", () => {
     expect(vista.requiereAprobacionEnControlApp).toBe(false);
     await confirmarOperacion(prisma, contextoConfirmacion(), mapa, vista.confirmacionId);
     expect(ejecutadas).toEqual([{ valor: 7 }]);
-    await expect(confirmarOperacion(prisma, contextoConfirmacion(), mapa, vista.confirmacionId)).rejects.toMatchObject({
-      code: "CONFIRMACION_USADA",
-    });
+    // Confirmar otra vez devuelve lo que ya pasó, sin repetirlo.
+    const otraVez = await confirmarOperacion(prisma, contextoConfirmacion(), mapa, vista.confirmacionId);
+    expect(otraVez).toMatchObject({ yaEjecutada: true, resultado: { ok: true } });
     expect(ejecutadas).toHaveLength(1);
   });
 
@@ -337,6 +341,109 @@ describe("confirmaciones", () => {
       code: "CONFIRMACION_EXPIRADA",
     });
     expect(ejecutadas).toHaveLength(0);
+  });
+
+  test("la confirmacion dura una hora y la aprobacion en ControlApp un dia", async () => {
+    const prisma = crearFakeMcpPrisma();
+    const normal = await crearConfirmacion(prisma, contextoConfirmacion(), operacionPrueba({ impacto: 1 }).op, { valor: 1 });
+    const alta = await crearConfirmacion(
+      prisma,
+      contextoConfirmacion(),
+      operacionPrueba({ impacto: 1, aprobacion: true }).op,
+      { valor: 1 },
+    );
+    const minutos = (iso: string) => (new Date(iso).getTime() - Date.now()) / 60_000;
+    expect(minutos(normal.venceEn)).toBeGreaterThan(59);
+    expect(minutos(alta.venceEn)).toBeGreaterThan(23 * 60);
+  });
+
+  test("cancelar descarta lo pendiente (de cualquier conexion del gerente) y no lo ejecutado", async () => {
+    const prisma = crearFakeMcpPrisma();
+    const { op, ejecutadas, mapa } = operacionPrueba({ impacto: 1, aprobacion: true });
+    const vista = await crearConfirmacion(prisma, contextoConfirmacion(), op, { valor: 2 });
+    const otraConexion = { ...contextoConfirmacion(), conexionId: "con-2" };
+    expect((await listarPendientes(prisma, otraConexion)).map((p) => p.confirmacionId)).toEqual([vista.confirmacionId]);
+    await cancelarConfirmacion(prisma, otraConexion, vista.confirmacionId);
+    expect(prisma.mcpConfirmacion.filas[0].estado).toBe("CANCELADA");
+    expect(await listarPendientes(prisma, otraConexion)).toEqual([]);
+    await expect(confirmarOperacion(prisma, contextoConfirmacion(), mapa, vista.confirmacionId)).rejects.toMatchObject({
+      code: "CONFIRMACION_CANCELADA",
+    });
+    await expect(cancelarConfirmacion(prisma, contextoConfirmacion(), vista.confirmacionId)).rejects.toMatchObject({
+      code: "CONFIRMACION_NO_VIGENTE",
+    });
+    expect(ejecutadas).toHaveLength(0);
+    // Otro gerente no la ve.
+    const ajeno = { ...contextoConfirmacion(), accion: { ...contextoConfirmacion().accion, actor: { id: "g-9", rol: "gerente", nombre: "Otro" } } };
+    await expect(cancelarConfirmacion(prisma, ajeno, vista.confirmacionId)).rejects.toMatchObject({
+      code: "CONFIRMACION_NO_ENCONTRADA",
+    });
+  });
+
+  describe("aprobar en ControlApp ejecuta", () => {
+    const semilla = {
+      usuarios: [{ id: "g-1", nombre: "Gabriela", rol: "gerente" }],
+      gerentes: [{ id: "g-1", empresaId: "E-1", mcpHabilitado: true }],
+    };
+    async function preparar(scopes = ["personal:write"], estadoConexion = "ACTIVA") {
+      const prisma = crearFakeMcpPrisma(semilla);
+      await prisma.mcpConexion.create({
+        data: { id: "con-1", usuarioId: "g-1", empresaId: "E-1", clienteNombre: "Claude", scopes, estado: estadoConexion },
+      });
+      const estado = { impacto: 1, aprobacion: true };
+      const { op, ejecutadas, mapa } = operacionPrueba(estado);
+      const vista = await crearConfirmacion(prisma, contextoConfirmacion(), op, { valor: 5 });
+      return { prisma, ejecutadas, mapa, vista, estado };
+    }
+
+    test("al aprobar se ejecuta una vez y la IA ve el resultado", async () => {
+      const { prisma, ejecutadas, mapa, vista } = await preparar();
+      const hecho = await aprobarYEjecutar(prisma, mapa, { id: "g-1", empresaId: "E-1" }, vista.confirmacionId);
+      expect(hecho.resultado).toEqual({ ok: true });
+      expect(ejecutadas).toEqual([{ valor: 5 }]);
+      expect(prisma.mcpConfirmacion.filas[0]).toMatchObject({ estado: "EJECUTADA", decididaPorId: "g-1" });
+
+      const estado = await estadoConfirmacion(prisma, contextoConfirmacion(), vista.confirmacionId);
+      expect(estado).toMatchObject({ estado: "EJECUTADA", resultado: { ok: true } });
+      const confirmada = await confirmarOperacion(prisma, contextoConfirmacion(), mapa, vista.confirmacionId);
+      expect(confirmada).toMatchObject({ yaEjecutada: true });
+      await expect(aprobarYEjecutar(prisma, mapa, { id: "g-1", empresaId: "E-1" }, vista.confirmacionId)).rejects.toMatchObject({
+        code: "CONFIRMACION_NO_VIGENTE",
+      });
+      expect(ejecutadas).toHaveLength(1);
+    });
+
+    test("solo la aprueba el gerente que la pidio", async () => {
+      const { prisma, ejecutadas, mapa, vista } = await preparar();
+      await expect(aprobarYEjecutar(prisma, mapa, { id: "g-2", empresaId: "E-1" }, vista.confirmacionId)).rejects.toMatchObject({
+        status: 404,
+      });
+      expect(ejecutadas).toHaveLength(0);
+    });
+
+    test("si los datos cambiaron no ejecuta y queda invalidada", async () => {
+      const { prisma, ejecutadas, mapa, vista, estado } = await preparar();
+      estado.impacto = 9;
+      await expect(aprobarYEjecutar(prisma, mapa, { id: "g-1", empresaId: "E-1" }, vista.confirmacionId)).rejects.toMatchObject({
+        code: "ESTADO_CAMBIO",
+      });
+      expect(ejecutadas).toHaveLength(0);
+      expect(prisma.mcpConfirmacion.filas[0].estado).toBe("INVALIDADA");
+    });
+
+    test("con la conexion revocada o sin el permiso no ejecuta nada", async () => {
+      const revocada = await preparar(["personal:write"], "REVOCADA");
+      await expect(
+        aprobarYEjecutar(revocada.prisma, revocada.mapa, { id: "g-1", empresaId: "E-1" }, revocada.vista.confirmacionId),
+      ).rejects.toMatchObject({ code: "CONEXION_INACTIVA" });
+      const sinPermiso = await preparar(["personal:read"]);
+      await expect(
+        aprobarYEjecutar(sinPermiso.prisma, sinPermiso.mapa, { id: "g-1", empresaId: "E-1" }, sinPermiso.vista.confirmacionId),
+      ).rejects.toMatchObject({ code: "SCOPE_INSUFICIENTE" });
+      expect(revocada.ejecutadas).toHaveLength(0);
+      expect(sinPermiso.ejecutadas).toHaveLength(0);
+      expect(revocada.prisma.mcpConfirmacion.filas[0].estado).toBe("PENDIENTE_APROBACION");
+    });
   });
 
   test("hash canonico independiente del orden de llaves", () => {
