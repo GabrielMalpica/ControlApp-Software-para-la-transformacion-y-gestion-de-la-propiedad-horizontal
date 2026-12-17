@@ -119,8 +119,8 @@ export function evaluarResultado(input: {
       desviacion: minimo.sub(valor),
       direccion: "BAJO",
       mensaje: critico
-        ? `Por debajo del límite crítico (${criticoMinimo!.toString()}).`
-        : `Por debajo del mínimo (${minimo.toString()}).`,
+        ? `Por debajo del límite crítico (${cifra(criticoMinimo!)}).`
+        : `Por debajo del mínimo (${cifra(minimo)}).`,
       requiereRevisionTecnica: !!rango.requiereRevisionTecnica,
       snapshot,
     };
@@ -132,8 +132,8 @@ export function evaluarResultado(input: {
       desviacion: valor.sub(maximo),
       direccion: "ALTO",
       mensaje: critico
-        ? `Por encima del límite crítico (${criticoMaximo!.toString()}).`
-        : `Por encima del máximo (${maximo.toString()}).`,
+        ? `Por encima del límite crítico (${cifra(criticoMaximo!)}).`
+        : `Por encima del máximo (${cifra(maximo)}).`,
       requiereRevisionTecnica: !!rango.requiereRevisionTecnica,
       snapshot,
     };
@@ -146,6 +146,11 @@ export function evaluarResultado(input: {
     requiereRevisionTecnica: false,
     snapshot,
   };
+}
+
+/** Límite como se lee en Colombia: "7,8". */
+function cifra(v: Prisma.Decimal): string {
+  return v.toString().replace(".", ",");
 }
 
 function gris(mensaje: string, snapshot: Record<string, unknown>): Evaluacion {

@@ -36,7 +36,7 @@ import 'package:flutter_application_1/pages/preventivas_page.dart';
 import 'package:flutter_application_1/pages/comercial/comercial_page.dart';
 import 'package:flutter_application_1/pages/expedientes/expedientes_page.dart';
 import 'package:flutter_application_1/pages/novedades/novedades_page.dart';
-import 'package:flutter_application_1/pages/piscinas/piscinas_page.dart';
+import 'package:flutter_application_1/pages/piscinas/piscinas_modulo_page.dart';
 import 'package:flutter_application_1/service/permission_service.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/logout.dart';
@@ -1060,7 +1060,7 @@ class _GerenteDashboardPageState extends State<GerenteDashboardPage> {
       _TileSection("Piscinas y comercial", [
         if (PermissionService.instance.can('piscinas.ver'))
           _Tile("Piscinas", Icons.pool_outlined, Colors.lightBlue, () {
-            _abrirYRecargar(const PiscinasPage());
+            _abrirYRecargar(PiscinasModuloPage(conjuntoId: nit));
           }),
         if (PermissionService.instance.can('cotizaciones.ver') ||
             PermissionService.instance.can('ordenes_servicio.ver'))

@@ -1692,6 +1692,7 @@ class _CronogramaClaroPageState extends State<CronogramaClaroPage> {
         observaciones: res.observaciones,
         insumosUsados: res.insumosUsados,
         evidencias: res.evidencias,
+        tomaParametros: res.tomaParametros,
       );
 
       if (!mounted) return;

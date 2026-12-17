@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -5,6 +6,7 @@ import 'package:flutter_application_1/api/modulos_http.dart';
 import 'package:flutter_application_1/api/piscinas_api.dart';
 import 'package:flutter_application_1/pdf/pdf_actions.dart';
 import 'package:flutter_application_1/service/app_error.dart';
+import 'package:flutter_application_1/service/theme.dart';
 import 'package:flutter_application_1/widgets/modulos/modulos_ui.dart';
 
 /// Estado de uso de una piscina en palabras del cliente, con su color.
@@ -162,7 +164,10 @@ class _PiscinasClientePageState extends State<PiscinasClientePage> {
     final variosConjuntos =
         _piscinas.map((p) => p['conjuntoId']).toSet().length > 1;
     return Scaffold(
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
+        backgroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
         title: const Text('Piscinas'),
         actions: [
           if (_piscinas.isNotEmpty)
@@ -214,6 +219,9 @@ class _PiscinasClientePageState extends State<PiscinasClientePage> {
         ((alertas['amarillas'] as num?) ?? 0);
     final lecturas = listaMapas(p['lecturas']);
     return Card(
+      elevation: 0,
+      color: Colors.white,
+      shape: _formaTarjeta,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () => Navigator.push(
@@ -264,7 +272,7 @@ class _PiscinasClientePageState extends State<PiscinasClientePage> {
               if (enAtencion > 0) ...[
                 const SizedBox(height: 6),
                 Text(
-                  '$enAtencion parámetro(s) en atención: el equipo de CONTROL SAS ya está corrigiéndolos.',
+                  '${cuantos(enAtencion, 'parámetro', 'parámetros')} en atención: el equipo de CONTROL SAS ya está corrigiéndolos.',
                   style: const TextStyle(fontSize: 13),
                 ),
               ],
@@ -339,6 +347,38 @@ class _PiscinaClienteDetallePageState extends State<PiscinaClienteDetallePage> {
     }
   }
 
+  /// Libro de registro (PDF o Excel) o cartel del mes, sin datos internos.
+  Future<void> _documentoMes(String que, {String formato = 'pdf'}) async {
+    final elegido = await elegirMesInforme(context);
+    if (elegido == null || !mounted) return;
+    final mes = '${elegido.$1}-${elegido.$2.toString().padLeft(2, '0')}';
+    final bytes = await ejecutarAccion(
+      context,
+      () => que == 'cartel'
+          ? _api.cartel(widget.piscinaId, mes: mes, cliente: true)
+          : _api.libro(
+              widget.piscinaId,
+              mes: mes,
+              formato: formato,
+              cliente: true,
+            ),
+    );
+    if (bytes == null || !mounted) return;
+    final nombre = '${que}_${widget.nombre}_$mes.$formato'.replaceAll(
+      RegExp(r'\s+'),
+      '_',
+    );
+    if (formato == 'pdf') {
+      await openOrDownloadPdf(bytes, nombre);
+    } else {
+      await FilePicker.platform.saveFile(
+        dialogTitle: 'Guardar libro de registro',
+        fileName: nombre,
+        bytes: bytes,
+      );
+    }
+  }
+
   String _rango(Map<String, dynamic> r) {
     final rango = mapa(r['rango']);
     // Sin rango vigente en la hora de la medición (sin evaluar): no se muestra.
@@ -352,7 +392,12 @@ class _PiscinaClienteDetallePageState extends State<PiscinaClienteDetallePage> {
     final mediciones = listaMapas(_p['mediciones']);
     final cambios = listaMapas(_p['cambiosDeEstado']);
     return Scaffold(
-      appBar: AppBar(title: Text(widget.nombre)),
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
+        title: Text(widget.nombre),
+      ),
       body: CargaModulo(
         cargando: _cargando,
         error: _error,
@@ -381,10 +426,31 @@ class _PiscinaClienteDetallePageState extends State<PiscinaClienteDetallePage> {
                 ),
               ]),
               const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: _informe,
-                icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('Informe mensual'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _informe,
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Informe mensual'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _documentoMes('libro'),
+                    icon: const Icon(Icons.menu_book_outlined),
+                    label: const Text('Libro de registro'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _documentoMes('libro', formato: 'xlsx'),
+                    icon: const Icon(Icons.table_chart_outlined),
+                    label: const Text('Libro en Excel'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _documentoMes('cartel'),
+                    icon: const Icon(Icons.campaign_outlined),
+                    label: const Text('Cartel del mes'),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               const Text(
@@ -398,6 +464,9 @@ class _PiscinaClienteDetallePageState extends State<PiscinaClienteDetallePage> {
                 ),
               for (final m in mediciones)
                 Card(
+                  elevation: 0,
+                  color: Colors.white,
+                  shape: _formaTarjeta,
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(
@@ -452,3 +521,9 @@ class _PiscinaClienteDetallePageState extends State<PiscinaClienteDetallePage> {
     );
   }
 }
+
+/// Tarjeta blanca con borde suave (línea visual de Inventario).
+final _formaTarjeta = RoundedRectangleBorder(
+  borderRadius: BorderRadius.circular(16),
+  side: BorderSide(color: Colors.grey.shade300),
+);

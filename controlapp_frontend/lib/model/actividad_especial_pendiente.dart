@@ -23,6 +23,9 @@ class ActividadEspecialPendiente {
   final List<int> maquinariaIds;
   final List<Map<String, dynamic>> herramientas;
 
+  /// Pide la toma de parámetros de la piscina al cerrarla.
+  final bool requiereTomaParametros;
+
   ActividadEspecialPendiente({
     required this.localId,
     required this.descripcion,
@@ -38,6 +41,7 @@ class ActividadEspecialPendiente {
     this.observaciones,
     this.maquinariaIds = const [],
     this.herramientas = const [],
+    this.requiereTomaParametros = false,
   });
 
   String get duracionLabel {
@@ -68,6 +72,7 @@ class ActividadEspecialPendiente {
       observaciones: observaciones,
       maquinariaIds: maquinariaIds,
       herramientas: herramientas,
+      requiereTomaParametros: requiereTomaParametros,
     );
   }
 }

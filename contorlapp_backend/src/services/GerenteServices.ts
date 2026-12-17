@@ -86,6 +86,7 @@ import {
 } from "./TareaServices";
 
 import { CrearTareaDTO, EditarTareaDTO } from "../model/Tarea";
+import { exigirLugarParaToma } from "./piscinas/tomaParametros";
 import {
   CargaMasivaResidentesBodyDTO,
   CrearResidenteManualDTO,
@@ -3505,9 +3506,11 @@ export class GerenteService {
       ubicacionId: number;
       elementoId: number;
       supervisorId?: string | null;
+      requiereTomaParametros?: boolean;
     },
     operariosIds: string[],
   ): Promise<void> {
+    if (dto.requiereTomaParametros) await exigirLugarParaToma(this.prisma, dto.elementoId);
     const empresaId = String(this.empresaIdAutenticada ?? "").trim();
     if (!empresaId) return;
     if (!dto.conjuntoId) throw recursoFueraDeEmpresa();
@@ -3691,6 +3694,7 @@ export class GerenteService {
           supervisorId:
             dto.supervisorId != null ? String(dto.supervisorId) : null,
           observaciones: dto.observaciones ?? null,
+          requiereTomaParametros: dto.requiereTomaParametros === true,
           ...(operariosIds.length
             ? { operarios: { connect: operariosIds.map((id) => ({ id })) } }
             : {}),
@@ -4372,6 +4376,7 @@ export class GerenteService {
           supervisorId:
             dto.supervisorId != null ? String(dto.supervisorId) : null,
           observaciones: dto.observaciones ?? null,
+          requiereTomaParametros: dto.requiereTomaParametros === true,
           ...(operariosIds.length
             ? { operarios: { connect: operariosIds.map((id) => ({ id })) } }
             : {}),
@@ -5274,11 +5279,20 @@ export class GerenteService {
         observaciones: true,
         supervisorId: true,
         estado: true,
+        requiereTomaParametros: true,
         operarios: { select: { id: true } },
       },
     });
 
     if (!tareaAntes) throw recursoFueraDeEmpresa();
+    // Toma de parámetros: el lugar efectivo debe ser una piscina.
+    if (
+      (dto.requiereTomaParametros ?? tareaAntes.requiereTomaParametros) &&
+      (dto.requiereTomaParametros === true || (dto.elementoId !== undefined && dto.elementoId !== tareaAntes.elementoId))
+    ) {
+      await exigirLugarParaToma(this.prisma, dto.elementoId ?? tareaAntes.elementoId);
+    }
+    if (dto.requiereTomaParametros !== undefined) data.requiereTomaParametros = dto.requiereTomaParametros;
     // Sin conjunto la tarea saldría de la empresa (y del alcance de todos).
     if (dto.conjuntoId === null) throw recursoFueraDeEmpresa();
 

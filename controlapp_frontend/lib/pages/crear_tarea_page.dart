@@ -26,6 +26,7 @@ import '../widgets/cronograma/impacto_especial_dialog.dart';
 
 import 'package:flutter_application_1/service/app_feedback.dart';
 import 'package:flutter_application_1/widgets/skeleton.dart';
+import 'package:flutter_application_1/widgets/piscinas/switch_toma_parametros.dart';
 
 /// Plaza(s) activa(s) que ocupa hoy cada operario del conjunto, por id.
 Map<String, String> plazasPorOperario(Conjunto conjunto) {
@@ -238,6 +239,9 @@ class _CorrectivaSchedulerFormState extends State<CorrectivaSchedulerForm> {
   List<Elemento> _elementos = [];
   Elemento? _elementoSeleccionado;
 
+  /// Tarea de piscina: al cerrarla se pide la toma de parámetros.
+  bool _requiereToma = false;
+
   // Operarios
   List<Usuario> _operarios = [];
   final List<String> _operariosSeleccionadosIds = [];
@@ -400,6 +404,8 @@ class _CorrectivaSchedulerFormState extends State<CorrectivaSchedulerForm> {
       _supervisorId = existing?.supervisorId ?? pendiente!.supervisorId;
       final ubicacionId = existing?.ubicacionId ?? pendiente!.ubicacionId;
       final elementoId = existing?.elementoId ?? pendiente!.elementoId;
+      _requiereToma =
+          existing?.requiereTomaParametros ?? pendiente!.requiereTomaParametros;
       final ubicacion = conjunto.ubicaciones
           .where((u) => u.id == ubicacionId)
           .toList();
@@ -1985,6 +1991,7 @@ class _CorrectivaSchedulerFormState extends State<CorrectivaSchedulerForm> {
       herramientas: _herramientasSeleccionadas.entries
           .map((e) => {'herramientaId': e.key, 'cantidad': e.value})
           .toList(),
+      requiereTomaParametros: _requiereToma,
     );
 
     widget.onPendienteCreada!(pendiente);
@@ -2175,6 +2182,7 @@ class _CorrectivaSchedulerFormState extends State<CorrectivaSchedulerForm> {
         herramientas: _herramientasSeleccionadas.entries
             .map((e) => {'herramientaId': e.key, 'cantidad': e.value})
             .toList(),
+        requiereTomaParametros: _requiereToma,
       );
 
       if (widget.existingTask != null) {
@@ -2258,6 +2266,7 @@ class _CorrectivaSchedulerFormState extends State<CorrectivaSchedulerForm> {
               observaciones: req.observaciones,
               maquinariaIds: req.maquinariaIds,
               herramientas: req.herramientas,
+              requiereTomaParametros: req.requiereTomaParametros,
             );
 
             final resp2 = await _tareaApi.crearTarea(req2);
@@ -2675,6 +2684,12 @@ class _CorrectivaSchedulerFormState extends State<CorrectivaSchedulerForm> {
                   },
                   validator: (v) =>
                       v == null ? 'Seleccione un area final' : null,
+                ),
+                SwitchTomaParametros(
+                  conjuntoId: _conjuntoSeleccionado?.nit,
+                  elementoId: _elementoSeleccionado?.id,
+                  value: _requiereToma,
+                  onChanged: (v) => setState(() => _requiereToma = v),
                 ),
               ],
             ),

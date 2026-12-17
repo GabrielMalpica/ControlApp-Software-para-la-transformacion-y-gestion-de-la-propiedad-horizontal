@@ -12,6 +12,7 @@ import { AccionAuditoria, ModuloAuditoria } from "../../model/Auditoria";
 import type {
   CambiarActivoPiscinaDTO,
   CambiarEstadoPiscinaDTO,
+  CambiarLugarPiscinaDTO,
   ConfigParametrosDTO,
   ConfirmarVolumenDTO,
   CrearPiscinaDTO,
@@ -19,12 +20,14 @@ import type {
   PlantillaPreventivasDTO,
 } from "../../model/Piscinas";
 import { calcularVolumen, type DatosVolumen } from "../../utils/piscinas/volumen";
+import { filtroConjuntosOperativos } from "../../utils/sedeTecnica";
 import { AuditoriaService } from "../AuditoriaService";
 import { exigirConjuntoDeEmpresa, exigirPiscinaVisible, filtroPiscinasVisibles } from "./alcance";
 import { medicionesPendientes, tareaAplicada, ultimasLecturas } from "./lecturas";
+import { arbolLugares, ESTADOS_TAREA_ABIERTA, NOMBRE_UBICACION_AUTOMATICA, resolverLugarPiscina } from "./lugares";
+import { quimicosBajosDe } from "./quimicosBajos";
 
 export const ENTIDAD_PISCINA = "Piscina";
-const NOMBRE_UBICACION_PISCINAS = "Zona húmeda";
 
 /** Actividades del documento maestro; la frecuencia la elige CONTROL SAS. */
 export const ACTIVIDADES_PREVENTIVAS_SUGERIDAS = [
@@ -84,7 +87,16 @@ const fichaSelect = {
   creadoEn: true,
   actualizadoEn: true,
   conjunto: { select: { nit: true, nombre: true } },
-  elemento: { select: { id: true, nombre: true, ubicacionId: true, ubicacion: { select: { nombre: true } } } },
+  elemento: {
+    select: {
+      id: true,
+      nombre: true,
+      ubicacionId: true,
+      padreId: true,
+      padre: { select: { nombre: true } },
+      ubicacion: { select: { nombre: true } },
+    },
+  },
   supervisor: { select: { id: true, usuario: { select: { nombre: true } } } },
   operarios: { select: { id: true, usuario: { select: { nombre: true } } } },
   zonas: { orderBy: { orden: "asc" as const } },
@@ -116,11 +128,13 @@ export class PiscinaService {
         nombre: true,
         tipo: true,
         conjuntoId: true,
+        elementoId: true,
         estadoOperativo: true,
         activo: true,
         volumenConfirmadoM3: true,
         volumenEstimadoM3: true,
         conjunto: { select: { nombre: true } },
+        elemento: { select: { nombre: true, padreId: true, padre: { select: { nombre: true } }, ubicacion: { select: { nombre: true } } } },
         alertas: { where: { estado: { in: ["ABIERTA", "EN_TRATAMIENTO"] } }, select: { nivel: true } },
       },
       orderBy: [{ conjunto: { nombre: "asc" } }, { nombre: "asc" }],
@@ -135,6 +149,10 @@ export class PiscinaService {
       tipo: p.tipo,
       conjuntoId: p.conjuntoId,
       conjuntoNombre: p.conjunto.nombre,
+      elementoId: p.elementoId,
+      // Zona que contiene el área de la piscina (una tarea de la zona cubre todas sus piscinas).
+      zonaId: p.elemento.padreId,
+      lugar: rutaLugar(p.elemento),
       estadoOperativo: p.estadoOperativo,
       activo: p.activo,
       volumenConfirmado: p.volumenConfirmadoM3 !== null,
@@ -156,10 +174,25 @@ export class PiscinaService {
       }),
       ultimasLecturas(this.prisma, [id]),
       this.estadoSeguridad(id),
+      // Las del lugar de la piscina y las "toma de parámetros" de su zona,
+      // que también la cubren (ver lugares.ts).
       this.prisma.definicionTareaPreventiva.findMany({
-        where: { elementoId: ficha.elementoId, activo: true },
-        select: { id: true, descripcion: true, frecuencia: true, duracionMinutosFija: true },
-        orderBy: { descripcion: "asc" },
+        where: {
+          activo: true,
+          OR: [
+            { elementoId: ficha.elementoId },
+            ...(ficha.elemento.padreId ? [{ elementoId: ficha.elemento.padreId, requiereTomaParametros: true }] : []),
+          ],
+        },
+        select: {
+          id: true,
+          descripcion: true,
+          frecuencia: true,
+          duracionMinutosFija: true,
+          requiereTomaParametros: true,
+          elementoId: true,
+        },
+        orderBy: [{ requiereTomaParametros: "desc" }, { descripcion: "asc" }],
       }),
     ]);
     const porParametro = lecturas.get(id) ?? new Map();
@@ -190,7 +223,7 @@ export class PiscinaService {
     const volumen = this.calcularVolumen(dto);
 
     const creada = await this.prisma.$transaction(async (tx) => {
-      const elementoId = await this.resolverElemento(tx, dto);
+      const { elementoId } = await resolverLugarPiscina(tx, dto.conjuntoId, dto);
       const piscina = await tx.piscina.create({
         data: {
           empresaId: actor.empresaId,
@@ -466,8 +499,10 @@ export class PiscinaService {
     }
     for (const alerta of alertas) {
       const nombre = alerta.tipo === "LABORATORIO" ? "Laboratorio" : alerta.parametro?.nombre ?? "Parámetro";
-      if (alerta.nivel === "ROJO" || alerta.tipo === "LABORATORIO") motivosGraves.push(`${nombre}: ${alerta.mensaje}`);
-      else observaciones.push(`${nombre}: ${alerta.mensaje}`);
+      // Los mensajes de alerta ya suelen empezar por el nombre del parámetro.
+      const motivo = alerta.mensaje.startsWith(nombre) ? alerta.mensaje : `${nombre}: ${alerta.mensaje}`;
+      if (alerta.nivel === "ROJO" || alerta.tipo === "LABORATORIO") motivosGraves.push(motivo);
+      else observaciones.push(motivo);
     }
     for (const t of tratamientos) {
       const nombre = t.parametro?.nombre ?? "Tratamiento";
@@ -594,7 +629,10 @@ export class PiscinaService {
             descripcion: `${actividad.descripcion} — ${piscina.nombre}`,
             frecuencia: actividad.frecuencia,
             diaSemanaProgramado: actividad.diaSemanaProgramado ?? null,
+            diaMesProgramado: actividad.diaMesProgramado ?? null,
             duracionMinutosFija: actividad.duracionMinutos,
+            // El lugar es la piscina misma: el check siempre es válido aquí.
+            requiereTomaParametros: actividad.requiereTomaParametros === true,
             categoriaId: categoria?.id ?? null,
             supervisorId: dto.supervisorId ?? piscina.supervisorId ?? null,
             operarios: operariosIds.length ? { connect: operariosIds.map((operarioId) => ({ id: operarioId })) } : undefined,
@@ -622,6 +660,144 @@ export class PiscinaService {
     };
   }
 
+  /**
+   * Conjuntos con sus piscinas para el inicio del módulo: cuántas tiene cada
+   * uno, cuáles tienen el servicio PISCINA sin piscina registrada y cuáles
+   * tienen piscinas sin el servicio marcado. La sede técnica no aparece.
+   */
+  async resumenConjuntos(actor: ActorModulo) {
+    const verTodos = ["gerente", "jefe_operaciones", "supervisor"].includes(actor.rol);
+    const conjuntos = await this.prisma.conjunto.findMany({
+      where: {
+        empresaId: actor.empresaId,
+        activo: true,
+        ...filtroConjuntosOperativos,
+        ...(verTodos ? {} : actor.rol === "administrador" ? { administradorId: actor.id } : { nit: "__ninguno__" }),
+      },
+      select: { nit: true, nombre: true, tipoServicio: true },
+      orderBy: { nombre: "asc" },
+    });
+    const piscinas = await this.prisma.piscina.findMany({
+      where: { AND: [filtroPiscinasVisibles(actor), { conjuntoId: { in: conjuntos.map((c) => c.nit) } }] },
+      select: { id: true, nombre: true, tipo: true, conjuntoId: true, estadoOperativo: true, activo: true },
+      orderBy: { nombre: "asc" },
+    });
+    const bajos = await quimicosBajosDe(this.prisma, actor, [...new Set(piscinas.filter((p) => p.activo).map((p) => p.conjuntoId))]);
+    return conjuntos.map((c) => {
+      const propias = piscinas.filter((p) => p.conjuntoId === c.nit);
+      const servicioPiscina = c.tipoServicio.includes("PISCINA");
+      return {
+        nit: c.nit,
+        nombre: c.nombre,
+        servicioPiscina,
+        piscinas: propias,
+        /** Químicos de piscina por acabarse (solo conjuntos con piscina activa). */
+        quimicosBajos: bajos.get(c.nit) ?? [],
+        aviso:
+          servicioPiscina && !propias.some((p) => p.activo)
+            ? "Tiene el servicio de piscina, pero no hay piscinas registradas."
+            : !servicioPiscina && propias.length
+              ? "Tiene piscinas, pero el conjunto no tiene marcado el servicio PISCINA."
+              : null,
+      };
+    });
+  }
+
+  /** Lugares del conjunto (ubicación → zona → área) con su piscina y sugerencias. */
+  async lugaresConjunto(actor: ActorModulo, conjuntoId: string) {
+    const conjunto = await exigirConjuntoDeEmpresa(this.prisma, actor, conjuntoId);
+    const servicio = await this.prisma.conjunto.findUniqueOrThrow({ where: { nit: conjuntoId }, select: { tipoServicio: true } });
+    return {
+      conjunto: { nit: conjunto.nit, nombre: conjunto.nombre, esSedeTecnica: conjunto.esSedeTecnica },
+      servicioPiscina: servicio.tipoServicio.includes("PISCINA"),
+      ubicaciones: await arbolLugares(this.prisma, conjuntoId),
+    };
+  }
+
+  /** Volumen que resultaría con esas medidas (no guarda nada): el asistente lo muestra en vivo. */
+  vistaPreviaVolumen(datos: Partial<DatosVolumen> & { forma: DatosVolumen["forma"] }) {
+    const calculo = calcularVolumen(datos as DatosVolumen);
+    if (!calculo.ok) return { ok: false as const, motivo: calculo.motivo };
+    return {
+      ok: true as const,
+      volumenM3: calculo.volumenM3.toString(),
+      litros: calculo.litros.toString(),
+      aproximado: calculo.aproximado,
+      metodo: calculo.metodo,
+      detalle: calculo.detalle,
+    };
+  }
+
+  /**
+   * Re-liga la piscina a otro lugar del conjunto (p. ej. una creada antes en
+   * la "Zona húmeda" automática que debía ser el área "Piscina" real).
+   * Por defecto, si el lugar anterior era el automático, sus preventivas
+   * activas y sus tareas abiertas pasan al nuevo (eran de la piscina); el
+   * historial cerrado no se toca. El lugar automático que queda vacío se borra.
+   */
+  async cambiarLugar(actor: ActorModulo, id: number, dto: z.infer<typeof CambiarLugarPiscinaDTO>) {
+    await exigirPiscinaVisible(this.prisma, actor, id);
+    const antes = await this.prisma.piscina.findUniqueOrThrow({ where: { id }, select: fichaSelect });
+    if (antes.version !== dto.version) {
+      throw errorAplicacion(409, "Otra persona cambió esta ficha. Recárguela antes de guardar.", "VERSION_DESACTUALIZADA");
+    }
+    const viejo = antes.elementoId;
+    const lugarViejo = rutaLugar(antes.elemento);
+    const eraAutomatico = esUbicacionAutomatica(antes.elemento.ubicacion.nombre);
+    const mover = dto.moverActividades ?? eraAutomatico;
+
+    const despues = await this.prisma.$transaction(async (tx) => {
+      const destino = await resolverLugarPiscina(tx, antes.conjuntoId, dto, id);
+      if (destino.elementoId === viejo) throw errorAplicacion(409, "La piscina ya está en ese lugar.", "SIN_CAMBIO");
+      const actualizada = await tx.piscina.updateMany({
+        where: { id, version: dto.version },
+        data: { elementoId: destino.elementoId, version: { increment: 1 } },
+      });
+      if (actualizada.count !== 1) {
+        throw errorAplicacion(409, "Otra persona cambió esta ficha. Recárguela antes de guardar.", "VERSION_DESACTUALIZADA");
+      }
+      let preventivas = 0;
+      let tareas = 0;
+      if (mover) {
+        preventivas = (
+          await tx.definicionTareaPreventiva.updateMany({
+            where: { elementoId: viejo, activo: true },
+            data: { elementoId: destino.elementoId, ubicacionId: destino.ubicacionId },
+          })
+        ).count;
+        tareas = (
+          await tx.tarea.updateMany({
+            where: { elementoId: viejo, estado: { in: [...ESTADOS_TAREA_ABIERTA] } },
+            data: { elementoId: destino.elementoId, ubicacionId: destino.ubicacionId },
+          })
+        ).count;
+      }
+      const borrado = eraAutomatico ? await borrarLugarAutomaticoVacio(tx, viejo) : false;
+      const nueva = await tx.piscina.findUniqueOrThrow({ where: { id }, select: fichaSelect });
+      const lugarNuevo = rutaLugar(nueva.elemento);
+      await new AuditoriaService(tx).registrarEstricto({
+        modulo: ModuloAuditoria.PISCINAS,
+        entidad: ENTIDAD_PISCINA,
+        entidadId: id,
+        accion: "CAMBIAR_LUGAR",
+        empresaId: actor.empresaId,
+        conjuntoId: antes.conjuntoId,
+        actor: actorAuditoriaDe(actor),
+        descripcion: dto.motivo ? `Lugar cambiado: ${dto.motivo}` : `Lugar cambiado de "${lugarViejo}" a "${lugarNuevo}"`,
+        datosAntes: { elementoId: viejo, lugar: lugarViejo },
+        datosDespues: { elementoId: nueva.elementoId, lugar: lugarNuevo, preventivasMovidas: preventivas, tareasMovidas: tareas, lugarAnteriorBorrado: borrado },
+      });
+      return { nueva, preventivas, tareas, borrado };
+    });
+
+    return {
+      piscina: serializarFicha(despues.nueva),
+      preventivasMovidas: despues.preventivas,
+      tareasMovidas: despues.tareas,
+      lugarAnteriorBorrado: despues.borrado,
+    };
+  }
+
   private calcularVolumen(datos: Partial<DatosVolumen> & { forma: DatosVolumen["forma"] }) {
     const calculo = calcularVolumen(datos as DatosVolumen);
     if (!calculo.ok) {
@@ -638,37 +814,6 @@ export class PiscinaService {
       },
       advertencias: calculo.aproximado ? [`Volumen estimado: ${calculo.detalle}`] : [],
     };
-  }
-
-  private async resolverElemento(
-    tx: Prisma.TransactionClient,
-    dto: z.infer<typeof CrearPiscinaDTO>,
-  ): Promise<number> {
-    if (dto.elementoId) {
-      const elemento = await tx.elemento.findFirst({
-        where: { id: dto.elementoId, ubicacion: { conjuntoId: dto.conjuntoId } },
-        select: { id: true, piscina: { select: { id: true } } },
-      });
-      if (!elemento) throw errorAplicacion(404, "Elemento no encontrado en el conjunto.", "NO_ENCONTRADO");
-      if (elemento.piscina) throw errorAplicacion(409, "Ese elemento ya es una piscina.", "ELEMENTO_OCUPADO");
-      return elemento.id;
-    }
-
-    let ubicacionId = dto.ubicacionId;
-    if (ubicacionId) {
-      const ubicacion = await tx.ubicacion.findFirst({ where: { id: ubicacionId, conjuntoId: dto.conjuntoId }, select: { id: true } });
-      if (!ubicacion) throw errorAplicacion(404, "Ubicación no encontrada en el conjunto.", "NO_ENCONTRADO");
-    } else {
-      const existente = await tx.ubicacion.findFirst({
-        where: { conjuntoId: dto.conjuntoId, nombre: { equals: NOMBRE_UBICACION_PISCINAS, mode: "insensitive" } },
-        select: { id: true },
-      });
-      ubicacionId =
-        existente?.id ??
-        (await tx.ubicacion.create({ data: { conjuntoId: dto.conjuntoId, nombre: NOMBRE_UBICACION_PISCINAS }, select: { id: true } })).id;
-    }
-    const elemento = await tx.elemento.create({ data: { nombre: dto.nombre, ubicacionId }, select: { id: true } });
-    return elemento.id;
   }
 
   private async validarPersonas(empresaId: string, operariosIds?: string[], supervisorId?: string | null) {
@@ -705,6 +850,10 @@ export function serializarFicha(p: FichaPiscina) {
     elementoId: p.elementoId,
     ubicacionId: p.elemento.ubicacionId,
     ubicacionNombre: p.elemento.ubicacion.nombre,
+    /** Ruta legible del lugar en el conjunto (ubicación / zona / área). */
+    lugar: rutaLugar(p.elemento),
+    /** El lugar es el que la versión anterior creaba sola: conviene moverla al área real. */
+    lugarAutomatico: esUbicacionAutomatica(p.elemento.ubicacion.nombre),
     nombre: p.nombre,
     tipo: p.tipo,
     forma: p.forma,
@@ -747,4 +896,64 @@ export function serializarFicha(p: FichaPiscina) {
       profundidadPromedioM: z.profundidadPromedioM.toString(),
     })),
   };
+}
+
+type ElementoConRuta = { nombre: string; padre: { nombre: string } | null; ubicacion: { nombre: string } };
+
+/** "Zonas comunes / Piscinas / Piscina adultos": la ruta legible del lugar. */
+export function rutaLugar(elemento: ElementoConRuta): string {
+  return [elemento.ubicacion.nombre, elemento.padre?.nombre, elemento.nombre].filter(Boolean).join(" / ");
+}
+
+function esUbicacionAutomatica(nombre: string): boolean {
+  const norma = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  return norma(nombre) === norma(NOMBRE_UBICACION_AUTOMATICA);
+}
+
+/**
+ * Borra el lugar que la versión anterior creaba sola ("Zona húmeda" / nombre
+ * de la piscina) si ya nada lo usa. Nunca toca un lugar con historial.
+ */
+async function borrarLugarAutomaticoVacio(tx: Prisma.TransactionClient, elementoId: number): Promise<boolean> {
+  const elemento = await tx.elemento.findUnique({
+    where: { id: elementoId },
+    select: {
+      ubicacionId: true,
+      ubicacion: { select: { nombre: true } },
+      piscina: { select: { id: true } },
+      _count: {
+        select: {
+          hijos: true,
+          tareas: true,
+          solicitudesTareas: true,
+          DefinicionTareaPreventiva: true,
+          diagnosticosPlanEsperanza: true,
+          novedadesOperativas: true,
+        },
+      },
+    },
+  });
+  if (!elemento || elemento.piscina || !esUbicacionAutomatica(elemento.ubicacion.nombre)) return false;
+  if (Object.values(elemento._count).some((n) => n > 0)) return false;
+  await tx.elemento.delete({ where: { id: elementoId } });
+
+  const ubicacion = await tx.ubicacion.findUnique({
+    where: { id: elemento.ubicacionId },
+    select: {
+      _count: {
+        select: {
+          elementos: true,
+          tareas: true,
+          solicitudesTareas: true,
+          DefinicionTareaPreventiva: true,
+          novedadesOperativas: true,
+          ordenesServicio: true,
+        },
+      },
+    },
+  });
+  if (ubicacion && Object.values(ubicacion._count).every((n) => n === 0)) {
+    await tx.ubicacion.delete({ where: { id: elemento.ubicacionId } });
+  }
+  return true;
 }

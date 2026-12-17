@@ -1383,6 +1383,26 @@ class _PreventivasPageState extends State<PreventivasPage> {
                                             ],
                                           ),
                                           _chipCategoria(def),
+                                          if (def.requiereTomaParametros)
+                                            const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.water_drop_outlined,
+                                                  size: 14,
+                                                  color: Color(0xFF0C4A6E),
+                                                ),
+                                                SizedBox(width: 4),
+                                                Text(
+                                                  'Pide toma de parámetros',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF0C4A6E),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [

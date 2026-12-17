@@ -4,6 +4,8 @@ import { z } from "zod";
 import { prisma } from "../db/prisma";
 import { OperarioService } from "../services/OperarioServices";
 import { InventarioService } from "../services/InventarioServices";
+import { TomaParametrosService } from "../services/piscinas/TomaParametrosService";
+import { actorDesdeRequest } from "./actorModulo";
 
 // ── Schemas ─────────────────────────────────────────────────────────────────
 const OperarioIdParam = z.object({ operarioId: z.coerce.number().int().positive() });
@@ -153,6 +155,15 @@ export class OperarioController {
         files,
       );
 
+      // Tareas de piscina con el check: la toma de parámetros se registra
+      // después del cierre y nunca lo bloquea (ver TomaParametrosService).
+      const toma = await new TomaParametrosService(prisma).registrarDesdeCierre(
+        await actorDesdeRequest(req),
+        tareaId,
+        req.body.tomaParametros,
+        { accion: req.body.accion, clienteCierreId: req.body.clienteCierreId },
+      );
+
       const conjunto = (tarea?.conjunto?.nombre ?? '').trim();
       const detalle = conjunto.length > 0
           ? `${conjunto} - tarea #${tareaId}`
@@ -164,7 +175,11 @@ export class OperarioController {
         ).toFixed(2)} s`,
       );
 
-      res.json(resultado.duplicado ? { ok: true, duplicado: true } : { ok: true });
+      res.json({
+        ok: true,
+        ...(resultado.duplicado ? { duplicado: true } : {}),
+        ...(toma ? { tomaParametros: toma } : {}),
+      });
     } catch (err) {
       next(err);
     }

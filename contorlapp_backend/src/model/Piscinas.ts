@@ -71,17 +71,64 @@ function profundidadesCoherentes(d: { profundidadMinM?: number | null; profundid
   return d.profundidadMinM == null || d.profundidadMaxM == null || d.profundidadMinM <= d.profundidadMaxM;
 }
 
+/** Lugar por nombres (ubicación → zona → área): lo que falte se crea en el conjunto. */
+export const LugarPiscinaDTO = z
+  .object({
+    ubicacion: texto(80).min(1, "Indique la ubicación."),
+    zona: texto(80).min(1, "Indique la zona."),
+    area: textoOpcional(80),
+  })
+  .strict();
+
+/** Dónde queda la piscina: un lugar existente o uno por nombres (solo uno de los dos). */
+const camposLugar = {
+  /** Zona o área existente del conjunto que es la piscina. */
+  elementoId: z.coerce.number().int().positive().optional(),
+  /** O el lugar por nombres; se crea lo que falte (como la carga masiva). */
+  lugar: LugarPiscinaDTO.optional(),
+};
+
+function unSoloLugar(d: { elementoId?: number; lugar?: unknown }) {
+  return !d.elementoId !== !d.lugar;
+}
+const mensajeLugar = {
+  message: "Elija el lugar del conjunto donde está la piscina: un área que ya existe o una nueva (solo una de las dos).",
+};
+
 export const CrearPiscinaDTO = z
   .object({
     conjuntoId: texto(40).min(1),
-    /** Ubicación existente del conjunto; si no viene, se usa (o crea) "Zona húmeda". */
-    ubicacionId: z.coerce.number().int().positive().optional(),
-    /** Elemento existente a convertir en piscina (en vez de crear uno nuevo). */
-    elementoId: z.coerce.number().int().positive().optional(),
+    ...camposLugar,
     ...camposFicha,
   })
   .strict()
+  .refine(unSoloLugar, mensajeLugar)
   .refine(profundidadesCoherentes, { message: "La profundidad mínima no puede ser mayor que la máxima." });
+
+export const CambiarLugarPiscinaDTO = z
+  .object({
+    ...camposLugar,
+    /** Pasar al lugar nuevo las preventivas activas y tareas abiertas del anterior (por defecto, solo si era el automático). */
+    moverActividades: z.boolean().optional(),
+    version: z.coerce.number().int().positive(),
+    motivo: textoOpcional(300),
+  })
+  .strict()
+  .refine(unSoloLugar, mensajeLugar);
+
+/** Medidas para la vista previa del volumen (no guarda nada). */
+export const VistaPreviaVolumenDTO = z
+  .object({
+    forma: z.enum(FORMAS_ESTANQUE),
+    largoM: numeroPositivo.optional().nullable(),
+    anchoM: numeroPositivo.optional().nullable(),
+    diametroM: numeroPositivo.optional().nullable(),
+    profundidadMinM: numeroPositivo.optional().nullable(),
+    profundidadMaxM: numeroPositivo.optional().nullable(),
+    profundidadPromedioM: numeroPositivo.optional().nullable(),
+    zonas: z.array(ZonaDTO).max(20).optional(),
+  })
+  .strict();
 
 export const EditarPiscinaDTO = z
   .object(camposFicha)
@@ -137,7 +184,8 @@ export const ParametroAguaDTO = z
       .toUpperCase()
       .regex(/^[A-Z][A-Z0-9_]{1,40}$/, "Código en mayúsculas, sin espacios (ej. CLORO_LIBRE)."),
     nombre: texto(120).min(1),
-    unidad: texto(30).min(1),
+    /** Vacío para los que no tienen unidad (pH, índice…). */
+    unidad: texto(30).default(""),
     descripcion: textoOpcional(500),
     decimales: z.coerce.number().int().min(0).max(4).default(2),
     orden: z.coerce.number().int().min(0).max(10000).default(100),
@@ -187,12 +235,39 @@ export const ResultadoMedicionDTO = z
     parametroId: z.coerce.number().int().positive(),
     estadoDato: z.enum(["MEDIDO", "NO_MEDIDO", "INVALIDO"]),
     valor: z.coerce.number().finite().min(0, "Un resultado no puede ser negativo.").optional().nullable(),
+    /** Por qué no se pudo medir (o por qué el resultado fue inválido). */
+    motivo: textoOpcional(300),
   })
   .superRefine((d, ctx) => {
     if (d.estadoDato === "MEDIDO" && (d.valor === null || d.valor === undefined)) {
       ctx.addIssue({ code: "custom", message: "Un parámetro medido necesita su valor (cero es válido)." });
     }
   });
+
+/**
+ * Bitácora de operación del día (Res. 234 de 2026, art. 16). Todo opcional:
+ * lo que no aplica se deja vacío. Los químicos van como insumos del cierre.
+ */
+const booleanoFlexible = z.preprocess(
+  (v) => (v === "true" ? true : v === "false" ? false : v === "" ? null : v),
+  z.boolean().optional().nullable(),
+);
+const numeroOpcional = (max: number) =>
+  z.preprocess((v) => (v === "" ? null : v), z.coerce.number().finite().min(0).max(max).optional().nullable());
+
+export const OperacionPiscinaDTO = z
+  .object({
+    banistas: z.preprocess((v) => (v === "" ? null : v), z.coerce.number().int().min(0).max(100000).optional().nullable()),
+    retrolavado: booleanoFlexible,
+    retrolavadoMin: z.preprocess((v) => (v === "" ? null : v), z.coerce.number().int().min(0).max(600).optional().nullable()),
+    horasBomba: numeroOpcional(24),
+    aguaReposicionM3: numeroOpcional(100000),
+    presionFiltro: numeroOpcional(1000),
+    fondoVisible: booleanoFlexible,
+    averias: textoOpcional(1000),
+    mantenimientos: textoOpcional(1000),
+  })
+  .strict();
 
 export const MedicionDTO = z
   .object({
@@ -209,6 +284,8 @@ export const MedicionDTO = z
     /** Hora del reloj del celular al enviar: mide cuánto está corrido. */
     horaDispositivoEnvio: z.string().max(40).optional().nullable(),
     resultados: z.array(ResultadoMedicionDTO).min(1, "Registre al menos un parámetro.").max(60),
+    /** Bitácora del día (opcional). */
+    operacion: OperacionPiscinaDTO.optional().nullable(),
   })
   .strict()
   .superRefine((d, ctx) => {
@@ -218,7 +295,98 @@ export const MedicionDTO = z
     }
   });
 
+/** Lo que no se midió en una toma lleva su motivo. */
+function motivosCompletos(
+  d: { resultados: Array<{ estadoDato: string; motivo?: string | null; parametroId: number }> },
+  ctx: z.RefinementCtx,
+) {
+  const ids = d.resultados.map((r) => r.parametroId);
+  if (new Set(ids).size !== ids.length) {
+    ctx.addIssue({ code: "custom", message: "Cada parámetro va una sola vez por piscina." });
+  }
+  if (d.resultados.some((r) => r.estadoDato !== "MEDIDO" && (r.motivo ?? "").trim().length < 3)) {
+    ctx.addIssue({ code: "custom", message: "Escriba por qué no se pudo medir cada parámetro que quedó sin medir." });
+  }
+}
+
+/** Toma de parámetros de una piscina dentro del cierre de una tarea marcada. */
+export const TomaPiscinaDTO = z
+  .object({
+    piscinaId: z.coerce.number().int().positive(),
+    resultados: z.array(ResultadoMedicionDTO).min(1, "Registre al menos un parámetro.").max(60),
+    operacion: OperacionPiscinaDTO.optional().nullable(),
+    metodo: textoOpcional(120),
+    equipo: textoOpcional(120),
+    observaciones: textoOpcional(2000),
+  })
+  .strict()
+  .superRefine(motivosCompletos);
+
+/** Campo `tomaParametros` del cierre: una entrada por piscina que cubre la tarea. */
+export const TomaCierreDTO = z.array(TomaPiscinaDTO).min(1).max(20);
+
+/**
+ * Toma registrada después (el gerente completa lo olvidado): fecha pasada,
+ * quién midió de verdad y por qué se registra tarde.
+ */
+export const TomaTardiaDTO = z
+  .object({
+    tareaId: z.coerce.number().int().positive().optional().nullable(),
+    piscinaId: z.coerce.number().int().positive(),
+    fechaHora: z.coerce.date(),
+    medidaPorId: textoOpcional(40),
+    motivoTardia: texto(500).min(5, "Explique por qué se registra después."),
+    resultados: z.array(ResultadoMedicionDTO).min(1, "Registre al menos un parámetro.").max(60),
+    operacion: OperacionPiscinaDTO.optional().nullable(),
+    metodo: textoOpcional(120),
+    equipo: textoOpcional(120),
+    observaciones: textoOpcional(2000),
+    /** Si la tarea sigue abierta, cerrarla también (como completada). */
+    cerrarTarea: booleanoFlexible.optional(),
+    /**
+     * Químicos usados ese día, en la unidad del insumo. Se descuentan del
+     * inventario del conjunto al cerrar la tarea; si la tarea ya estaba
+     * cerrada, sus insumos se corrigen en el cierre (no aquí).
+     */
+    insumosUsados: z
+      .array(z.object({ insumoId: z.coerce.number().int().positive(), cantidad: numeroPositivo }).strict())
+      .max(30)
+      .optional(),
+  })
+  .strict()
+  .superRefine(motivosCompletos)
+  .superRefine((d, ctx) => {
+    const ids = (d.insumosUsados ?? []).map((i) => i.insumoId);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({ code: "custom", path: ["insumosUsados"], message: "Cada insumo va una sola vez." });
+    }
+  });
+
+/** Filtros de las tomas pendientes (tareas marcadas sin toma). */
+export const TomasPendientesDTO = z.object({
+  conjuntoId: z.string().trim().min(1).optional(),
+  piscinaId: z.coerce.number().int().positive().optional(),
+  desde: z.coerce.date().optional(),
+  hasta: z.coerce.date().optional(),
+});
+
 export const AnularMedicionDTO = z.object({ motivo: texto(500).min(5, "El motivo es obligatorio.") }).strict();
+
+/**
+ * Corrige una medición mal anotada: la original queda anulada (nunca se
+ * reescribe) y se registra otra con la misma fecha, tarea y persona que midió.
+ */
+export const CorregirMedicionDTO = z
+  .object({
+    motivo: texto(500).min(5, "Escriba qué se corrige y por qué."),
+    resultados: z.array(ResultadoMedicionDTO).min(1, "Registre al menos un parámetro.").max(60),
+    /** Sin enviarla se conserva la bitácora de la original. */
+    operacion: OperacionPiscinaDTO.optional().nullable(),
+    /** Sin enviarlas se conservan las de la original; vacías las borran. */
+    observaciones: z.string().trim().max(2000).optional().nullable(),
+  })
+  .strict()
+  .superRefine(motivosCompletos);
 
 const FichaProductoQuimico = z
   .object({
@@ -356,6 +524,34 @@ export const PlantillaPreventivasDTO = z
             .enum(["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO", "DOMINGO"])
             .optional()
             .nullable(),
+          /** Solo MENSUAL: día del mes. */
+          diaMesProgramado: z.coerce.number().int().min(1).max(31).optional().nullable(),
+          /** Al cerrar sus tareas se pide la toma de parámetros de la piscina. */
+          requiereTomaParametros: booleanoFlexible.optional(),
+        })
+        // Las mismas reglas de programación que Preventivas del conjunto: sin
+        // ellas la actividad no se podría editar después (y las de varios
+        // meses, sin sus fechas, nunca entrarían al cronograma).
+        .superRefine((a, ctx) => {
+          const semanal = a.frecuencia === "SEMANAL" || a.frecuencia === "QUINCENAL";
+          if (semanal && !a.diaSemanaProgramado) {
+            ctx.addIssue({ code: "custom", message: `Elija el día de la semana de "${a.descripcion}".` });
+          }
+          if (!semanal && a.diaSemanaProgramado) {
+            ctx.addIssue({ code: "custom", message: `El día de la semana solo aplica a actividades semanales o quincenales ("${a.descripcion}").` });
+          }
+          if (a.frecuencia === "MENSUAL" && a.diaMesProgramado == null) {
+            ctx.addIssue({ code: "custom", message: `Elija el día del mes de "${a.descripcion}".` });
+          }
+          if (a.frecuencia !== "MENSUAL" && a.diaMesProgramado != null) {
+            ctx.addIssue({ code: "custom", message: `El día del mes solo aplica a actividades mensuales ("${a.descripcion}").` });
+          }
+          if (["BIMESTRAL", "TRIMESTRAL", "SEMESTRAL", "ANUAL"].includes(a.frecuencia)) {
+            ctx.addIssue({
+              code: "custom",
+              message: `"${a.descripcion}": las actividades cada dos meses o más se crean en Preventivas del conjunto, que pide sus fechas.`,
+            });
+          }
         }),
       )
       .min(1)

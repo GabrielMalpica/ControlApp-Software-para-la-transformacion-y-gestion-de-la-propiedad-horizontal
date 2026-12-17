@@ -69,6 +69,7 @@ class JefeOperacionesApi {
     DateTime? fechaFinalizarTarea,
     List<Map<String, num>> insumosUsados = const [],
     List<EvidenciaAdjunto> evidencias = const [],
+    List<Map<String, dynamic>>? tomaParametros,
   }) async {
     final uri = Uri.parse(
       '${AppConstants.supervisorBase}/tareas/$tareaId/cerrar',
@@ -86,6 +87,10 @@ class JefeOperacionesApi {
     }
     if (insumosUsados.isNotEmpty) {
       req.fields['insumosUsados'] = jsonEncode(insumosUsados);
+    }
+    // Toma de parámetros de las tareas de piscina con el check.
+    if (tomaParametros != null && tomaParametros.isNotEmpty) {
+      req.fields['tomaParametros'] = jsonEncode(tomaParametros);
     }
 
     await adjuntarEvidencias(req, evidencias);

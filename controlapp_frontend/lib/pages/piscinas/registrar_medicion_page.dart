@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'package:flutter_application_1/api/api_error.dart';
 import 'package:flutter_application_1/api/modulos_http.dart';
@@ -22,7 +21,10 @@ import 'package:flutter_application_1/service/reloj_confiable.dart';
 import 'package:flutter_application_1/service/session_service.dart';
 import 'package:flutter_application_1/service/tarea_cierre_service.dart'
     show SinSenalConocida;
+import 'package:flutter_application_1/service/theme.dart';
 import 'package:flutter_application_1/widgets/modulos/modulos_ui.dart';
+import 'package:flutter_application_1/widgets/piscinas/formulario_toma_parametros.dart';
+import 'package:flutter_application_1/widgets/piscinas/panel_piscina.dart';
 
 /// Registro de mediciones en una sola pantalla, pensado para el celular:
 /// por parámetro, el valor o "No medido" / "Inválido" (cero es un valor
@@ -48,10 +50,9 @@ class RegistrarMedicionPage extends StatefulWidget {
 
 class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
   final PiscinasApi _api = PiscinasApi();
-  final TextEditingController _observaciones = TextEditingController();
   final TextEditingController _equipo = TextEditingController();
-  final Map<int, TextEditingController> _valores = {};
-  List<LecturaCaptura> _lecturas = const [];
+  CapturaTomaPiscina? _captura;
+  List<LecturaCaptura> get _lecturas => _captura?.lecturas ?? const [];
   List<ArchivoSubida> _fotos = const [];
   bool _cargando = true;
   bool _enviando = false;
@@ -72,11 +73,7 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
 
   @override
   void dispose() {
-    _observaciones.dispose();
     _equipo.dispose();
-    for (final c in _valores.values) {
-      c.dispose();
-    }
     super.dispose();
   }
 
@@ -95,10 +92,14 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
       if (!mounted) return;
       setState(() {
         _copiaDel = lectura.copiaDel;
-        _lecturas = parametros.map(LecturaCaptura.new).toList();
-        for (final l in _lecturas) {
-          _valores[l.parametro.id] = TextEditingController();
-        }
+        _captura = CapturaTomaPiscina(
+          FormularioPiscinaToma(
+            piscinaId: widget.piscinaId,
+            nombre: widget.nombre,
+            tipo: '${mapa(lectura.datos['piscina'])['tipo'] ?? ''}',
+            parametros: parametros,
+          ),
+        );
       });
     } catch (e) {
       if (mounted) setState(() => _error = AppError.messageOf(e));
@@ -109,9 +110,6 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
 
   Future<void> _enviar() async {
     setState(() => _mostrarErrores = true);
-    for (final l in _lecturas) {
-      l.valor = _valores[l.parametro.id]!.text;
-    }
     final conError = _lecturas.where((l) => l.error != null).toList();
     if (conError.isNotEmpty) {
       AppFeedback.showError(
@@ -130,9 +128,9 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
       piscinaId: widget.piscinaId,
       piscinaNombre: widget.nombre,
       resultados: _lecturas.map((l) => l.toJson()).toList(),
-      observaciones: _observaciones.text.trim().isEmpty
+      observaciones: (_captura?.observaciones.trim() ?? '').isEmpty
           ? null
-          : _observaciones.text.trim(),
+          : _captura!.observaciones.trim(),
       equipo: _equipo.text.trim().isEmpty ? null : _equipo.text.trim(),
       fechaHoraLocal: ahora,
       fechaHoraEstimada: await RelojConfiable.instance.estimarAhora(),
@@ -213,16 +211,27 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Medición · ${widget.nombre}')),
-      body: CargaModulo(
-        cargando: _cargando,
-        error: _error,
-        onReintentar: _cargar,
-        child: _guardadaEnTelefono
-            ? _vistaGuardada()
-            : _resultado != null
-            ? _vistaResultado()
-            : _formulario(),
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
+        title: Text('Medición · ${widget.nombre}'),
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: CargaModulo(
+            cargando: _cargando,
+            error: _error,
+            onReintentar: _cargar,
+            child: _guardadaEnTelefono
+                ? _vistaGuardada()
+                : _resultado != null
+                ? _vistaResultado()
+                : _formulario(),
+          ),
+        ),
       ),
     );
   }
@@ -237,31 +246,34 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       children: [
         if (_copiaDel != null)
-          Card(
-            color: const Color(0xFFFFF8DB),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(PiscinasSinSenal.avisoCopia(_copiaDel!)),
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF8DB),
+              borderRadius: BorderRadius.circular(12),
             ),
+            child: Text(PiscinasSinSenal.avisoCopia(_copiaDel!)),
           ),
-        for (final l in _lecturas) _tarjetaParametro(l),
-        const SizedBox(height: 8),
+        // Mismo formulario que la toma al cerrar una tarea; la bitácora del
+        // día va en la tarea marcada, no en una medición suelta.
+        FormularioTomaParametros(
+          capturas: [_captura!],
+          mostrarErrores: _mostrarErrores,
+          exigirMotivo: false,
+          conBitacora: false,
+          onCambio: () => setState(() {}),
+        ),
         TextField(
           controller: _equipo,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Equipo o kit usado (opcional)',
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _observaciones,
-          minLines: 2,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: 'Observaciones (opcional)',
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
         const SizedBox(height: 8),
@@ -276,7 +288,7 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
           label: Text(
             _fotos.isEmpty
                 ? 'Agregar fotos (opcional)'
-                : '${_fotos.length} foto(s) — agregar más',
+                : '${cuantos(_fotos.length, 'foto', 'fotos')} — agregar más',
           ),
         ),
         const SizedBox(height: 16),
@@ -293,78 +305,6 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
         ),
         const SizedBox(height: 24),
       ],
-    );
-  }
-
-  Widget _tarjetaParametro(LecturaCaptura l) {
-    final p = l.parametro;
-    final ultima = p.ultimaLectura;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    p.nombre,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                if (p.obligatorio)
-                  const Text('Obligatorio', style: TextStyle(fontSize: 12)),
-              ],
-            ),
-            Text(p.rangoTexto, style: const TextStyle(fontSize: 12)),
-            if (ultima != null)
-              Text(
-                'Última: ${ultima['valor']} ${p.unidad} · ${formatoFecha(ultima['fechaHora'], conHora: true)}',
-                style: const TextStyle(fontSize: 12),
-              ),
-            const SizedBox(height: 8),
-            SegmentedButton<EstadoDato>(
-              segments: const [
-                ButtonSegment(value: EstadoDato.medido, label: Text('Medido')),
-                ButtonSegment(
-                  value: EstadoDato.noMedido,
-                  label: Text('No medido'),
-                ),
-                ButtonSegment(
-                  value: EstadoDato.invalido,
-                  label: Text('Inválido'),
-                ),
-              ],
-              selected: {l.estado},
-              onSelectionChanged: (s) => setState(() => l.estado = s.first),
-            ),
-            if (l.estado == EstadoDato.medido) ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _valores[p.id],
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                decoration: InputDecoration(
-                  labelText: 'Resultado',
-                  suffixText: p.unidad,
-                  errorText: _mostrarErrores
-                      ? (l..valor = _valores[p.id]!.text).error
-                      : null,
-                ),
-                onChanged: (_) => _mostrarErrores ? setState(() {}) : null,
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 
@@ -422,9 +362,7 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
         for (final r in resultados)
           Card(
             child: ListTile(
-              title: Text(
-                '${r['parametro']}: ${r['valor'] ?? etiquetaEstado('${r['estadoDato']}')} ${r['valor'] == null ? '' : r['unidad']}',
-              ),
+              title: Text('${r['parametro']}: ${resultadoVisible(r)}'),
               subtitle: Text('${r['mensaje'] ?? ''}'),
               trailing: SemaforoChip('${r['semaforo']}'),
             ),
@@ -466,7 +404,7 @@ class _RegistrarMedicionPageState extends State<RegistrarMedicionPage> {
     if (t.isEmpty) return 'Sin tratamiento todavía.';
     switch (t['estadoVisible']) {
       case 'AUTORIZADO':
-        return 'Corrección autorizada: ${t['cantidadAutorizada']} ${t['unidad'] ?? ''} de ${t['producto']}. Está en "Mis actividades".';
+        return 'Corrección autorizada: ${numeroVisible(t['cantidadAutorizada'])} ${t['unidad'] ?? ''} de ${t['producto']}. Está en "Mis actividades".';
       case 'PENDIENTE_APROBACION':
         return 'Tratamiento propuesto, esperando aprobación del supervisor.';
       case 'REVISION_TECNICA':

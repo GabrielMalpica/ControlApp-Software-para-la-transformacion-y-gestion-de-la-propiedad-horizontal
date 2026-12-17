@@ -392,6 +392,7 @@ class _TareasPageState extends State<TareasPage> {
         observaciones: result.observaciones,
         insumosUsados: result.insumosUsados,
         evidencias: result.evidencias, // ✅ correcto
+        tomaParametros: result.tomaParametros,
       );
 
       if (!mounted) return;

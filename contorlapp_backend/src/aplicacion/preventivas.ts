@@ -96,6 +96,8 @@ export type ProgramacionMcp = z.infer<typeof programacionSchema>;
 
 /** Lo que llega de la herramienta, ya con referencias resueltas a ids internos. */
 export type PreventivaLote = ProgramacionMcp & {
+  /** Al cerrar sus tareas se pide la toma de parámetros (solo en un lugar con piscina). */
+  requiereTomaParametros?: boolean;
   conjuntoId: string;
   ubicacion: string;
   zona: string;
@@ -111,6 +113,11 @@ export const NuevaPreventivaMcpDTO = z
     conjuntoId: z.string().trim().min(1).max(40).describe("NIT del conjunto."),
     ...LugarMcpDTO,
     ...CamposProgramacionMcp,
+    // No va en CamposProgramacionMcp: en la carga de un conjunto nuevo aún no hay piscinas.
+    requiereTomaParametros: z
+      .boolean()
+      .optional()
+      .describe("Pide la toma de parámetros de la piscina al cerrar sus tareas (\"Toma de parámetros\"). Solo en un lugar que ya es piscina."),
     operarioRefs: z.array(z.string().max(200)).max(10).optional().describe("Operarios (op_...) del conjunto."),
     plazaIds: z
       .array(z.number().int().positive())
@@ -171,6 +178,7 @@ function payloadsDefinicion(
         }
       : { duracionMinutosFija: fila.duracionMinutos }),
     diasParaCompletar: fila.diasParaCompletar ?? null,
+    ...(fila.requiereTomaParametros ? { requiereTomaParametros: true } : {}),
     operariosIds: fila.operariosIds.length ? fila.operariosIds : undefined,
     necesidadesIds: fila.plazaIds.length ? fila.plazaIds : undefined,
     supervisorId: fila.supervisorId ?? undefined,
@@ -333,7 +341,7 @@ export async function procesarPreventivas(
     hechas.push({
       conjunto: conjunto.nombre,
       lugar: lugar.etiqueta,
-      descripcion: fila.descripcion,
+      descripcion: fila.requiereTomaParametros ? `${fila.descripcion} (pide toma de parámetros)` : fila.descripcion,
       frecuencia: fila.frecuencia,
       definiciones: payloads.length,
       responsables: [
@@ -420,6 +428,7 @@ export async function listarPreventivas(
       fechasProgramadasJson: true,
       duracionMinutosFija: true,
       activo: true,
+      requiereTomaParametros: true,
       ubicacion: { select: { nombre: true } },
       elemento: { select: { nombre: true, ...elementoParentChainInclude } },
       operarios: { select: { id: true } },
@@ -446,6 +455,7 @@ export async function listarPreventivas(
       fechas: Array.isArray(d.fechasProgramadasJson) ? d.fechasProgramadasJson : null,
       duracionMinutos: d.duracionMinutosFija ?? null,
       activa: d.activo,
+      requiereTomaParametros: d.requiereTomaParametros,
       lugar: [d.ubicacion?.nombre, ...rutaElemento(d.elemento)].filter(Boolean).join(" / "),
       operariosIds: d.operarios.map((o) => o.id),
       plazas: d.necesidades.map((n) => ({ plazaId: n.id, etiqueta: n.etiqueta })),

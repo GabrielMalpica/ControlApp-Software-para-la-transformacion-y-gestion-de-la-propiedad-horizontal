@@ -14,6 +14,8 @@ import '../model/herramienta_model.dart';
 import '../service/app_error.dart';
 
 import 'package:flutter_application_1/service/app_feedback.dart';
+import 'package:flutter_application_1/utils/cronograma/agrupar_actividades.dart'
+    show normalizarTexto;
 import 'package:flutter_application_1/widgets/skeleton.dart';
 import 'package:flutter_application_1/widgets/corregir_cierre_sheet.dart';
 
@@ -53,9 +55,8 @@ class _InventarioPageState extends State<InventarioPage> {
   /// Crear y eliminar insumos personalizados dependen de permisos propios
   /// (asignables desde la gestión de accesos): por defecto crean gerente,
   /// jefe de operaciones y administrador; eliminan solo gerente y jefe.
-  bool get _canCrearInsumoPersonalizado => PermissionService.instance.can(
-    'inventario.crear_insumo_personalizado',
-  );
+  bool get _canCrearInsumoPersonalizado =>
+      PermissionService.instance.can('inventario.crear_insumo_personalizado');
   bool get _canEliminarInsumoPersonalizado => PermissionService.instance.can(
     'inventario.eliminar_insumo_personalizado',
   );
@@ -148,25 +149,69 @@ class _InventarioPageState extends State<InventarioPage> {
   }
 
   Future<void> _agregarStockInsumo(InventarioItemResponse item) async {
-    final agregado = await showDialog<num>(
+    final ingreso = await showDialog<_Ingreso>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _AgregarStockDialog(item: item),
     );
-    if (agregado == null) return;
+    if (ingreso == null) return;
 
     try {
       await _api.agregarStock(
         conjuntoNit: widget.nit,
         insumoId: item.insumoId,
-        cantidad: agregado,
+        cantidad: ingreso.cantidad,
+        observacion: ingreso.observacion,
       );
       if (!mounted) return;
       AppFeedback.showFromSnackBar(
         context,
         SnackBar(
           content: Text(
-            'Stock actualizado: $agregado ${item.unidad} de ${item.nombre}',
+            'Stock actualizado: ${_numTextoLimpio(ingreso.cantidad)} '
+            '${item.unidad} de ${item.nombre}',
+          ),
+        ),
+      );
+      _cargar();
+    } catch (e) {
+      if (!mounted) return;
+      AppFeedback.showFromSnackBar(
+        context,
+        SnackBar(content: Text(AppError.messageOf(e))),
+      );
+    }
+  }
+
+  /// Entra al inventario de este conjunto un insumo del catálogo de la
+  /// empresa (por ejemplo, un químico de piscina recién creado). El ingreso
+  /// queda en el kárdex como entrada, con quién lo registró y la observación.
+  Future<void> _ingresarDelCatalogo() async {
+    final ingreso = await showDialog<_IngresoCatalogo>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _IngresarDelCatalogoDialog(
+        api: _api,
+        empresaId: widget.empresaId,
+        enInventario: {for (final i in _items) i.insumoId: i},
+      ),
+    );
+    if (ingreso == null) return;
+
+    try {
+      await _api.agregarStock(
+        conjuntoNit: widget.nit,
+        insumoId: ingreso.insumo.id,
+        cantidad: ingreso.cantidad,
+        observacion: ingreso.observacion,
+      );
+      if (!mounted) return;
+      AppFeedback.showFromSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            'Ingresaron ${_numTextoLimpio(ingreso.cantidad)} '
+            '${ingreso.insumo.unidad} de ${ingreso.insumo.nombre}',
           ),
         ),
       );
@@ -911,8 +956,7 @@ class _InventarioPageState extends State<InventarioPage> {
         : Colors.blueGrey;
 
     final acciones = <Widget>[];
-    if (h.tipoTenencia == TipoTenenciaHerramienta.PROPIA &&
-        _canManageTools) {
+    if (h.tipoTenencia == TipoTenenciaHerramienta.PROPIA && _canManageTools) {
       acciones.add(
         OutlinedButton.icon(
           onPressed: () => _cambiarEstadoHerramientaPropia(h),
@@ -921,8 +965,7 @@ class _InventarioPageState extends State<InventarioPage> {
         ),
       );
     }
-    if (h.tipoTenencia == TipoTenenciaHerramienta.PRESTADA &&
-        _canManageTools) {
+    if (h.tipoTenencia == TipoTenenciaHerramienta.PRESTADA && _canManageTools) {
       acciones.add(
         OutlinedButton.icon(
           onPressed: () => _devolverHerramientaPrestada(h),
@@ -1056,6 +1099,7 @@ class _InventarioPageState extends State<InventarioPage> {
           border: Border.all(color: Colors.grey.shade300),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               icon,
@@ -1124,50 +1168,60 @@ class _InventarioPageState extends State<InventarioPage> {
             // ===== Toolbar superior =====
             // Wrap en vez de Row+Spacer: un Spacer no puede achicar el
             // botón si su ancho supera un teléfono angosto.
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (_tipoInventario == TipoInventario.INSUMOS &&
-                    _canCrearInsumoPersonalizado)
-                  _ghostButton(
-                    icon: Icons.add,
-                    label: "Agregar insumo",
-                    onTap: () async {
-                      final changed = await showDialog<bool>(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) => _InsumoPersonalizadoDialog(
-                          nitConjunto: widget.nit,
-                          api: _api,
-                        ),
-                      );
-                      if (changed == true) _cargar();
-                    },
-                  ),
-                if (_tipoInventario == TipoInventario.HERRAMIENTAS &&
-                    _canManageTools)
-                  _ghostButton(
-                    icon: Icons.add,
-                    label: "Registrar herramienta propia",
-                    onTap: () async {
-                      final changed = await showDialog<bool>(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) => _AgregarHerramientaDialog(
-                          nitConjunto: widget.nit,
-                          empresaId: widget.empresaId,
-                          api: _herrApi,
-                        ),
-                      );
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (_tipoInventario == TipoInventario.INSUMOS &&
+                      _canManageInventory)
+                    _ghostButton(
+                      icon: Icons.move_to_inbox_outlined,
+                      label: "Ingresar del catálogo",
+                      onTap: _ingresarDelCatalogo,
+                    ),
+                  if (_tipoInventario == TipoInventario.INSUMOS &&
+                      _canCrearInsumoPersonalizado)
+                    _ghostButton(
+                      icon: Icons.add,
+                      label: "Agregar insumo",
+                      onTap: () async {
+                        final changed = await showDialog<bool>(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (_) => _InsumoPersonalizadoDialog(
+                            nitConjunto: widget.nit,
+                            api: _api,
+                          ),
+                        );
+                        if (changed == true) _cargar();
+                      },
+                    ),
+                  if (_tipoInventario == TipoInventario.HERRAMIENTAS &&
+                      _canManageTools)
+                    _ghostButton(
+                      icon: Icons.add,
+                      label: "Registrar herramienta propia",
+                      onTap: () async {
+                        final changed = await showDialog<bool>(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (_) => _AgregarHerramientaDialog(
+                            nitConjunto: widget.nit,
+                            empresaId: widget.empresaId,
+                            api: _herrApi,
+                          ),
+                        );
 
-                      if (changed == true) {
-                        _cargar(); // recarga tabla herramientas
-                      }
-                    },
-                  ),
-              ],
+                        if (changed == true) {
+                          _cargar(); // recarga tabla herramientas
+                        }
+                      },
+                    ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 12),
@@ -2407,10 +2461,12 @@ class _AgregarStockDialog extends StatefulWidget {
 class _AgregarStockDialogState extends State<_AgregarStockDialog> {
   final _formKey = GlobalKey<FormState>();
   final _cantidadCtrl = TextEditingController();
+  final _observacionCtrl = TextEditingController();
 
   @override
   void dispose() {
     _cantidadCtrl.dispose();
+    _observacionCtrl.dispose();
     super.dispose();
   }
 
@@ -2492,6 +2548,8 @@ class _AgregarStockDialogState extends State<_AgregarStockDialog> {
                   ),
                 ),
               ],
+              const SizedBox(height: 14),
+              _campoObservacionIngreso(_observacionCtrl),
             ],
           ),
         ),
@@ -2504,7 +2562,13 @@ class _AgregarStockDialogState extends State<_AgregarStockDialog> {
         ElevatedButton.icon(
           onPressed: () {
             if (!_formKey.currentState!.validate()) return;
-            Navigator.pop(context, num.parse(_cantidadCtrl.text.trim()));
+            Navigator.pop(
+              context,
+              _Ingreso(
+                cantidad: num.parse(_cantidadCtrl.text.trim()),
+                observacion: _observacionCtrl.text,
+              ),
+            );
           },
           icon: const Icon(Icons.add),
           label: const Text('Agregar'),
@@ -2803,7 +2867,8 @@ class _KardexInsumoPageState extends State<KardexInsumoPage> {
                 itemBuilder: (_, i) {
                   final m = _movimientos[i];
                   final color = m.esEntrada ? AppTheme.green : AppTheme.red;
-                  final puedeCorregir = m.tareaId != null &&
+                  final puedeCorregir =
+                      m.tareaId != null &&
                       PermissionService.instance.can('tareas.editar_cierre');
                   return ListTile(
                     leading: Icon(
@@ -2869,3 +2934,316 @@ class _KardexInsumoPageState extends State<KardexInsumoPage> {
 }
 
 // ignore_for_file: constant_identifier_names
+
+// ================= INGRESOS (STOCK Y CATÁLOGO) =================
+
+/// Lo que devuelve "Agregar stock": cantidad y observación del ingreso.
+class _Ingreso {
+  final num cantidad;
+  final String? observacion;
+
+  _Ingreso({required this.cantidad, String? observacion})
+    : observacion = (observacion ?? '').trim().isEmpty
+          ? null
+          : observacion!.trim();
+}
+
+class _IngresoCatalogo extends _Ingreso {
+  final InsumoResponse insumo;
+
+  _IngresoCatalogo({
+    required this.insumo,
+    required super.cantidad,
+    super.observacion,
+  });
+}
+
+/// Observación del ingreso (factura, proveedor, remisión): queda en el
+/// kárdex para saber de dónde salió lo que entró.
+Widget _campoObservacionIngreso(TextEditingController controller) {
+  return TextFormField(
+    controller: controller,
+    maxLength: 500,
+    decoration: const InputDecoration(
+      labelText: 'Observación (opcional)',
+      helperText: 'Factura, remisión o proveedor. Queda en el kárdex.',
+      border: OutlineInputBorder(),
+      counterText: '',
+    ),
+  );
+}
+
+class _IngresarDelCatalogoDialog extends StatefulWidget {
+  final InventarioApi api;
+  final String empresaId;
+
+  /// Insumos que ya están en el inventario del conjunto, por id.
+  final Map<int, InventarioItemResponse> enInventario;
+
+  const _IngresarDelCatalogoDialog({
+    required this.api,
+    required this.empresaId,
+    required this.enInventario,
+  });
+
+  @override
+  State<_IngresarDelCatalogoDialog> createState() =>
+      _IngresarDelCatalogoDialogState();
+}
+
+class _IngresarDelCatalogoDialogState
+    extends State<_IngresarDelCatalogoDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _buscarCtrl = TextEditingController();
+  final _cantidadCtrl = TextEditingController();
+  final _observacionCtrl = TextEditingController();
+
+  bool _cargando = true;
+  String? _error;
+  List<InsumoResponse> _catalogo = [];
+  CategoriaInsumo? _categoria;
+  InsumoResponse? _elegido;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  @override
+  void dispose() {
+    _buscarCtrl.dispose();
+    _cantidadCtrl.dispose();
+    _observacionCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _cargar() async {
+    setState(() {
+      _cargando = true;
+      _error = null;
+    });
+    try {
+      final data = await widget.api.listarCatalogoInsumosEmpresa(
+        widget.empresaId,
+      );
+      data.sort(
+        (a, b) =>
+            normalizarTexto(a.nombre).compareTo(normalizarTexto(b.nombre)),
+      );
+      if (!mounted) return;
+      setState(() => _catalogo = data);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = AppError.messageOf(e));
+    } finally {
+      if (mounted) setState(() => _cargando = false);
+    }
+  }
+
+  List<InsumoResponse> get _filtrados {
+    final q = normalizarTexto(_buscarCtrl.text);
+    return _catalogo.where((i) {
+      if (_categoria != null && i.categoria != _categoria) return false;
+      return q.isEmpty || normalizarTexto(i.nombre).contains(q);
+    }).toList();
+  }
+
+  List<CategoriaInsumo> get _categoriasConInsumos => CategoriaInsumo.values
+      .where((c) => _catalogo.any((i) => i.categoria == c))
+      .toList();
+
+  String _stockActual(InsumoResponse insumo) {
+    final item = widget.enInventario[insumo.id];
+    if (item == null) return 'Aún no está en este conjunto';
+    return 'En este conjunto: ${item.disponibleTexto}';
+  }
+
+  Widget _lista() {
+    if (_cargando) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 32),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_error != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Column(
+          children: [
+            Text(_error!, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: _cargar,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Reintentar'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_catalogo.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Text(
+          'El catálogo de la empresa no tiene insumos. Los químicos de '
+          'piscina entran al catálogo al crear su ficha en Piscinas → '
+          'Configurar parámetros → Productos y fórmulas.',
+        ),
+      );
+    }
+    final filtrados = _filtrados;
+    if (filtrados.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Text('Ningún insumo del catálogo coincide con la búsqueda.'),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 260),
+      child: ListView.separated(
+        shrinkWrap: true,
+        itemCount: filtrados.length,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (_, i) {
+          final insumo = filtrados[i];
+          final elegido = _elegido?.id == insumo.id;
+          return ListTile(
+            dense: true,
+            selected: elegido,
+            selectedTileColor: AppTheme.primary.withValues(alpha: 0.08),
+            leading: Icon(
+              elegido ? Icons.radio_button_checked : Icons.radio_button_off,
+              color: elegido ? AppTheme.primary : Colors.black38,
+            ),
+            title: Text(
+              insumo.nombre,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              '${insumo.categoria.label} · ${insumo.unidad} · '
+              '${_stockActual(insumo)}',
+            ),
+            onTap: () => setState(() => _elegido = insumo),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final elegido = _elegido;
+    return AlertDialog(
+      title: const Text('Ingresar insumo del catálogo'),
+      content: SizedBox(
+        width: 480,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Registra lo que llegó al conjunto. Queda como entrada en '
+                  'el kárdex del insumo, con quién la registró.',
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _buscarCtrl,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar en el catálogo',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: Colors.grey.shade100,
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                if (_categoriasConInsumos.length > 1) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Todas'),
+                        selected: _categoria == null,
+                        onSelected: (_) => setState(() => _categoria = null),
+                      ),
+                      for (final c in _categoriasConInsumos)
+                        ChoiceChip(
+                          label: Text(c.label),
+                          selected: _categoria == c,
+                          onSelected: (_) => setState(() => _categoria = c),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 8),
+                _lista(),
+                if (elegido != null) ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _cantidadCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Cantidad que entra (${elegido.unidad})',
+                      hintText: 'Ej: 20',
+                      border: const OutlineInputBorder(),
+                    ),
+                    validator: (v) {
+                      final parsed = num.tryParse(
+                        (v ?? '').trim().replaceAll(',', '.'),
+                      );
+                      if (parsed == null || parsed <= 0) {
+                        return 'Ingresa un número mayor a 0';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  _campoObservacionIngreso(_observacionCtrl),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton.icon(
+          onPressed: elegido == null
+              ? null
+              : () {
+                  if (!_formKey.currentState!.validate()) return;
+                  Navigator.pop(
+                    context,
+                    _IngresoCatalogo(
+                      insumo: elegido,
+                      cantidad: num.parse(
+                        _cantidadCtrl.text.trim().replaceAll(',', '.'),
+                      ),
+                      observacion: _observacionCtrl.text,
+                    ),
+                  );
+                },
+          icon: const Icon(Icons.move_to_inbox_outlined),
+          label: const Text('Ingresar'),
+          style: AppTheme.saveButtonStyle,
+        ),
+      ],
+    );
+  }
+}

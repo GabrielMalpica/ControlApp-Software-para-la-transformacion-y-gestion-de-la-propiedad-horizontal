@@ -54,6 +54,7 @@ import {
 } from "../utils/ordenProgramacion";
 import { parseMaquinariaIdsComprometidos } from "../utils/maquinariaNecesidades";
 import { materializarNecesidadesDeTareas } from "./ReservaRecursoService";
+import { errorLugarSinPiscina, lugarTienePiscina } from "./piscinas/lugares";
 import { adjuntarRecursosPlan } from "../utils/recursosPlanTarea";
 import {
   DIAS_ENTREGA_RECOGIDA,
@@ -4380,6 +4381,10 @@ export class DefinicionTareaPreventivaService {
       });
     }
 
+    if (dto.requiereTomaParametros && !(await lugarTienePiscina(client, dto.elementoId))) {
+      throw errorLugarSinPiscina();
+    }
+
     const supervisorIdResuelto =
       dto.supervisorId != null
         ? await this.resolverSupervisorId(dto.supervisorId)
@@ -4452,6 +4457,7 @@ export class DefinicionTareaPreventivaService {
         ? { connect: { id: supervisorIdResuelto } }
         : undefined,
 
+      requiereTomaParametros: dto.requiereTomaParametros ?? false,
       activo: dto.activo ?? true,
     };
 
@@ -4546,12 +4552,25 @@ export class DefinicionTareaPreventivaService {
         diaMesProgramado: true,
         fechasProgramadasJson: true,
         categoriaId: true,
+        elementoId: true,
+        requiereTomaParametros: true,
         necesidades: { select: { id: true } },
         operarios: { select: { id: true } },
       } as any,
     });
     if (!actual) {
       throw new Error("Definición no encontrada para este conjunto.");
+    }
+
+    // Toma de parámetros: solo en un lugar con piscina (el efectivo tras editar).
+    const tomaEfectiva: boolean = dto.requiereTomaParametros ?? actual.requiereTomaParametros === true;
+    const tomaCambia = tomaEfectiva !== (actual.requiereTomaParametros === true);
+    if (
+      tomaEfectiva &&
+      (tomaCambia || (dto.elementoId !== undefined && dto.elementoId !== actual.elementoId)) &&
+      !(await lugarTienePiscina(this.prisma, dto.elementoId ?? actual.elementoId))
+    ) {
+      throw errorLugarSinPiscina();
     }
 
     const frecuenciaEfectiva = dto.frecuencia ?? actual.frecuencia;
@@ -4779,6 +4798,11 @@ export class DefinicionTareaPreventivaService {
       };
     }
 
+    // Las tareas abiertas de la definición siguen el check nuevo por el
+    // disparador de la base (migración 20261214120000_piscinas_toma_parametros).
+    if (dto.requiereTomaParametros !== undefined) {
+      data.requiereTomaParametros = dto.requiereTomaParametros;
+    }
     return this.prisma.definicionTareaPreventiva.update({
       where: { id },
       data,

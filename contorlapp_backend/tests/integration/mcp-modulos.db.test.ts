@@ -286,6 +286,7 @@ suite("MCP de módulos (PostgreSQL real)", () => {
         accion: "crear_piscina",
         alias: "p",
         conjuntoId: CONJUNTO,
+        lugar: { ubicacion: "Zonas comunes", zona: "Piscina" },
         nombre: "Piscina adultos",
         tipo: "PISCINA",
         forma: "RECTANGULAR",
@@ -333,6 +334,114 @@ suite("MCP de módulos (PostgreSQL real)", () => {
     const ficha = JSON.stringify(minimizarSalida(await consultarPiscinas(prisma, ctx, { que: "piscina", piscinaId }), refs));
     expect(ficha).not.toContain(OPERARIO);
   }, 120_000);
+
+  it("completa en un lote las tomas de parámetros que faltan en tareas marcadas", async () => {
+    const piscina = await prisma.piscina.findUniqueOrThrow({ where: { id: piscinaId }, select: { elementoId: true, elemento: { select: { ubicacionId: true } } } });
+    const hora = (diasAtras: number, h: number) => {
+      const d = new Date(Date.now() - diasAtras * 86_400_000);
+      d.setUTCHours(h + 5, 0, 0, 0);
+      return d;
+    };
+    const tarea = (descripcion: string, diasAtras: number, estado: "COMPLETADA" | "ASIGNADA", definicionId?: number) =>
+      prisma.tarea.create({
+        data: {
+          descripcion,
+          fechaInicio: hora(diasAtras, 8),
+          fechaFin: hora(diasAtras, 9),
+          duracionMinutos: 60,
+          tipo: "PREVENTIVA",
+          estado,
+          borrador: false,
+          requiereTomaParametros: definicionId ? false : true,
+          definicionId: definicionId ?? null,
+          conjuntoId: CONJUNTO,
+          ubicacionId: piscina.elemento.ubicacionId,
+          elementoId: piscina.elementoId,
+          periodoAnio: anio,
+          periodoMes: new Date().getMonth() + 1,
+          operarios: { connect: { id: OPERARIO } },
+        },
+      });
+    const cerradas = [await tarea("Toma de parámetros", 3, "COMPLETADA"), await tarea("Toma de parámetros", 2, "COMPLETADA")];
+    const abierta = await tarea("Toma de parámetros", 1, "ASIGNADA");
+
+    const pendientes = (await consultarPiscinas(prisma, ctx, { que: "tomas_pendientes", conjuntoId: CONJUNTO })) as unknown as {
+      total: number;
+      pendientes: Array<{ tareaId: number; motivo: string }>;
+      parametrosPorPiscina: Array<{ piscinaId: number; parametros: Array<{ codigo: string }> }>;
+    };
+    expect(pendientes.total).toBe(3);
+    expect(pendientes.pendientes.find((p) => p.tareaId === abierta.id)?.motivo).toBe("VENCIDA_SIN_CERRAR");
+    expect(pendientes.parametrosPorPiscina).toEqual([expect.objectContaining({ piscinaId, parametros: [expect.objectContaining({ codigo: "PH" })] })]);
+
+    const acciones = [...cerradas, abierta].map((t, i) => ({
+      accion: "registrar_toma_parametros",
+      tareaId: t.id,
+      piscinaId,
+      fechaHora: new Date(t.fechaInicio.getTime() + 20 * 60_000).toISOString(),
+      medidaPorId: OPERARIO,
+      motivoTardia: "Planilla en papel del fin de semana",
+      resultados: [{ parametroId: phId, estadoDato: "MEDIDO", valor: 7.4 + i / 10 }],
+      operacion: { banistas: 10 + i, retrolavado: i === 0 },
+      // Solo la tarea que sigue abierta: sus químicos salen del inventario al cerrarla.
+      ...(t.id === abierta.id ? { insumosUsados: [{ insumoId, cantidad: 1.5 }] } : {}),
+    }));
+    const existencias = async () =>
+      (await prisma.inventarioInsumo.findFirstOrThrow({ where: { insumoId, inventario: { conjuntoId: CONJUNTO } } })).cantidad.toNumber();
+    const antes = await existencias();
+    // En una tarea ya cerrada los químicos van en su cierre; y nunca más de lo que hay.
+    await expect(
+      previsualizarPiscinas(prisma, ctx, "operacion", [{ ...acciones[0], insumosUsados: [{ insumoId, cantidad: 1 }] }]),
+    ).rejects.toThrow(/al cerrar la tarea/);
+    await expect(
+      previsualizarPiscinas(prisma, ctx, "operacion", [{ ...acciones[2], insumosUsados: [{ insumoId, cantidad: antes + 1 }] }]),
+    ).rejects.toThrow(/No alcanza/);
+    const vista = await previsualizarPiscinas(prisma, ctx, "operacion", acciones);
+    expect(vista.impacto.acciones).toHaveLength(3);
+    expect(vista.impacto.acciones[0].descripcion).toContain("Registrar después la toma de \"Piscina adultos\"");
+    expect(vista.impacto.acciones[0].descripcion).toContain("PH 7.4, con bitácora del día");
+    expect(vista.impacto.acciones[0].descripcion).not.toContain("cierra la tarea");
+    expect(vista.impacto.acciones[2].descripcion).toContain("cierra la tarea como completada y descuenta del inventario 1.5 kg de Incrementador pH");
+    expect(await existencias()).toBe(antes);
+    expect(await prisma.medicionPiscina.count({ where: { tareaId: { in: [...cerradas, abierta].map((t) => t.id) } } })).toBe(0);
+    expect((await prisma.tarea.findUniqueOrThrow({ where: { id: abierta.id } })).estado).toBe("ASIGNADA");
+    expect((await previsualizarPiscinas(prisma, ctx, "operacion", acciones)).impacto).toEqual(vista.impacto);
+
+    await ejecutarPiscinas(prisma, ctx, "operacion", acciones);
+    const tomas = await prisma.medicionPiscina.findMany({
+      where: { tareaId: { in: [...cerradas, abierta].map((t) => t.id) } },
+      select: { tardia: true, medidaPorId: true, motivoTardia: true, operacion: { select: { banistas: true } } },
+    });
+    expect(tomas).toHaveLength(3);
+    expect(tomas.every((t) => t.tardia && t.medidaPorId === OPERARIO && t.motivoTardia?.includes("Planilla"))).toBe(true);
+    expect(tomas.map((t) => t.operacion?.banistas).sort()).toEqual([10, 11, 12]);
+    expect(await existencias()).toBeCloseTo(antes - 1.5, 4);
+    const salida = await prisma.consumoInsumo.findFirstOrThrow({ where: { tareaId: abierta.id } });
+    expect(salida).toMatchObject({ tipo: "SALIDA", insumoId });
+    expect(salida.cantidad.toNumber()).toBe(1.5);
+    expect((await prisma.tarea.findUniqueOrThrow({ where: { id: abierta.id } })).estado).not.toBe("ASIGNADA");
+    expect(((await consultarPiscinas(prisma, ctx, { que: "tomas_pendientes", conjuntoId: CONJUNTO })) as unknown as { total: number }).total).toBe(0);
+
+    // Repetir la misma toma de una tarea no la duplica: el lote entero falla y no escribe.
+    await expect(previsualizarPiscinas(prisma, ctx, "operacion", [acciones[0]])).rejects.toThrow(/ya tiene la toma/);
+
+    // El check en una preventiva que ya existe llega a sus tareas abiertas.
+    const hechoPrev = await ejecutarPiscinas(prisma, ctx, "configuracion", [
+      { accion: "crear_preventivas", piscinaId, actividades: [{ descripcion: "Limpieza de canastillas", frecuencia: "SEMANAL", diaSemanaProgramado: "LUNES", duracionMinutos: 30 }] },
+    ]);
+    expect(hechoPrev.resultados).toHaveLength(1);
+    const def = await prisma.definicionTareaPreventiva.findFirstOrThrow({ where: { conjuntoId: CONJUNTO, descripcion: { startsWith: "Limpieza de canastillas" } } });
+    expect(def.requiereTomaParametros).toBe(false);
+    const deLaDefinicion = await tarea("Limpieza de canastillas", -1, "ASIGNADA", def.id);
+    expect(deLaDefinicion.requiereTomaParametros).toBe(false);
+    const marcar = [{ accion: "marcar_toma_preventiva", preventivaId: def.id, requiereTomaParametros: true }];
+    expect((await previsualizarPiscinas(prisma, ctx, "configuracion", marcar)).impacto.acciones[0].descripcion).toBe(
+      "Pedir la toma de parámetros al cerrar \"Limpieza de canastillas — Piscina adultos\" (Conjunto Módulos) y sus tareas abiertas.",
+    );
+    await ejecutarPiscinas(prisma, ctx, "configuracion", marcar);
+    expect((await prisma.definicionTareaPreventiva.findUniqueOrThrow({ where: { id: def.id } })).requiereTomaParametros).toBe(true);
+    expect((await prisma.tarea.findUniqueOrThrow({ where: { id: deLaDefinicion.id } })).requiereTomaParametros).toBe(true);
+  }, 180_000);
 
   /* ------------------------------ Hoja de vida ------------------------------ */
 

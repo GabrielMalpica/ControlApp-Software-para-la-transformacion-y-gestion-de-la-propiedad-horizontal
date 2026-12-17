@@ -130,6 +130,36 @@ class MaquinariaAsignada {
   };
 }
 
+/// Piscina que cubre una tarea con "Requiere toma de parámetros": la del
+/// área de la tarea o cada una de las piscinas de su zona.
+class PiscinaDeTarea {
+  const PiscinaDeTarea({
+    required this.id,
+    required this.nombre,
+    this.tipo,
+    this.elementoId,
+  });
+
+  factory PiscinaDeTarea.fromJson(Map<String, dynamic> json) => PiscinaDeTarea(
+    id: (json['id'] as num?)?.toInt() ?? int.tryParse('${json['id']}') ?? 0,
+    nombre: '${json['nombre'] ?? ''}',
+    tipo: json['tipo']?.toString(),
+    elementoId: (json['elementoId'] as num?)?.toInt(),
+  );
+
+  final int id;
+  final String nombre;
+  final String? tipo;
+  final int? elementoId;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'nombre': nombre,
+    'tipo': tipo,
+    'elementoId': elementoId,
+  };
+}
+
 class TareaModel {
   final int id;
   final String descripcion;
@@ -214,6 +244,19 @@ class TareaModel {
   final String? categoriaIcono;
   final int? ordenEnCategoria;
 
+  /// Tarea de piscina con el check "Requiere toma de parámetros": al
+  /// cerrarla (completada) se piden los parámetros de [piscinasToma].
+  final bool requiereTomaParametros;
+  final List<PiscinaDeTarea> piscinasToma;
+
+  /// Piscinas que ya tienen la toma registrada para esta tarea.
+  final List<int> tomasRegistradas;
+
+  /// Pide la toma y le falta al menos una piscina.
+  bool get tomaPendiente =>
+      requiereTomaParametros &&
+      piscinasToma.any((p) => !tomasRegistradas.contains(p.id));
+
   /// Quién cerró la actividad y cuándo (null mientras esté abierta).
   final String? finalizadaPorId;
   final String? finalizadaPorNombre;
@@ -282,6 +325,9 @@ class TareaModel {
     this.categoriaColorHex,
     this.categoriaIcono,
     this.ordenEnCategoria,
+    this.requiereTomaParametros = false,
+    this.piscinasToma = const [],
+    this.tomasRegistradas = const [],
     this.finalizadaPorId,
     this.finalizadaPorNombre,
     this.fechaIniciarTarea,
@@ -526,6 +572,15 @@ class TareaModel {
       categoriaColorHex: categoriaColorHex,
       categoriaIcono: categoriaIcono,
       ordenEnCategoria: ordenEnCategoria,
+      requiereTomaParametros: json['requiereTomaParametros'] == true,
+      piscinasToma: (json['piscinasToma'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => PiscinaDeTarea.fromJson(e.cast<String, dynamic>()))
+          .toList(),
+      tomasRegistradas: (json['tomasRegistradas'] as List? ?? const [])
+          .map((e) => e is num ? e.toInt() : int.tryParse('$e'))
+          .whereType<int>()
+          .toList(),
       finalizadaPorId: json['finalizadaPorId']?.toString(),
       finalizadaPorNombre: json['finalizadaPorNombre']?.toString(),
       fechaIniciarTarea: fechaLocal(json['fechaIniciarTarea']),
@@ -591,6 +646,9 @@ class TareaModel {
     'categoriaColorHex': categoriaColorHex,
     'categoriaIcono': categoriaIcono,
     'ordenEnCategoria': ordenEnCategoria,
+    'requiereTomaParametros': requiereTomaParametros,
+    'piscinasToma': piscinasToma.map((p) => p.toJson()).toList(),
+    'tomasRegistradas': tomasRegistradas,
     'finalizadaPorId': finalizadaPorId,
     'finalizadaPorNombre': finalizadaPorNombre,
     'fechaIniciarTarea': fechaIniciarTarea?.toIso8601String(),
@@ -660,6 +718,9 @@ class TareaModel {
     String? categoriaColorHex,
     String? categoriaIcono,
     int? ordenEnCategoria,
+    bool? requiereTomaParametros,
+    List<PiscinaDeTarea>? piscinasToma,
+    List<int>? tomasRegistradas,
     String? finalizadaPorId,
     String? finalizadaPorNombre,
     DateTime? fechaIniciarTarea,
@@ -726,6 +787,10 @@ class TareaModel {
       categoriaColorHex: categoriaColorHex ?? this.categoriaColorHex,
       categoriaIcono: categoriaIcono ?? this.categoriaIcono,
       ordenEnCategoria: ordenEnCategoria ?? this.ordenEnCategoria,
+      requiereTomaParametros:
+          requiereTomaParametros ?? this.requiereTomaParametros,
+      piscinasToma: piscinasToma ?? this.piscinasToma,
+      tomasRegistradas: tomasRegistradas ?? this.tomasRegistradas,
       finalizadaPorId: finalizadaPorId ?? this.finalizadaPorId,
       finalizadaPorNombre: finalizadaPorNombre ?? this.finalizadaPorNombre,
       fechaIniciarTarea: fechaIniciarTarea ?? this.fechaIniciarTarea,

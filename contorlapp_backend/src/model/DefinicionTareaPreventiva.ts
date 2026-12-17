@@ -191,6 +191,10 @@ export const CrearDefinicionPreventivaDTO = z
 
     supervisorId: UsuarioIdDTO.optional(),
 
+    // Piscinas: al cerrar sus tareas se pide la toma de parámetros. Solo en
+    // un lugar que sea piscina o una zona con piscinas.
+    requiereTomaParametros: z.boolean().optional(),
+
     activo: z.boolean().default(true),
   })
   .refine(
@@ -257,6 +261,7 @@ export const EditarDefinicionPreventivaDTO = z.object({
   operariosIds: z.array(UsuarioIdDTO).optional().nullable(),
 
   supervisorId: UsuarioIdDTO.optional().nullable(),
+  requiereTomaParametros: z.boolean().optional(),
   activo: z.boolean().optional(),
 });
 

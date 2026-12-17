@@ -18,10 +18,13 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import type { z } from "zod";
 
 import { errorAplicacion } from "../../aplicacion/contexto";
+import { clienteDeLote } from "../../aplicacion/lotes";
 import { actorAuditoriaDe, type ActorModulo } from "../../controller/actorModulo";
 import { ModuloAuditoria } from "../../model/Auditoria";
+import { OperacionPiscinaDTO } from "../../model/Piscinas";
 import type {
   AprobarTratamientoDTO,
+  CorregirMedicionDTO,
   LaboratorioDTO,
   MedicionDTO,
   RevisarLaboratorioDTO,
@@ -88,6 +91,27 @@ type Contexto = {
   efectos: Efectos;
 };
 
+/**
+ * Lo que agrega quien registra una toma de parámetros por una tarea (cierre,
+ * toma tardía del gerente o lote del MCP). La medición normal no lo usa.
+ */
+export type OpcionesMedicion = {
+  tareaId?: number | null;
+  tardia?: boolean;
+  motivoTardia?: string | null;
+  /** Quién midió de verdad cuando lo registra otra persona. */
+  medidaPorId?: string | null;
+  /** Fotos ya subidas (las del cierre de la tarea). */
+  evidenciasExistentes?: string[];
+  /** El llamador ya comprobó que el actor puede tocar esta piscina (por la tarea). */
+  alcanceVerificado?: boolean;
+};
+
+const incluirMedicion = {
+  resultados: { include: { parametro: { select: { codigo: true, nombre: true } } } },
+  operacion: true,
+} satisfies Prisma.MedicionPiscinaInclude;
+
 const ESTADOS_ALERTA_ABIERTA = ["ABIERTA", "EN_TRATAMIENTO"] as const;
 const ESTADOS_TRATAMIENTO_ACTIVO = ["REVISION_TECNICA", "PENDIENTE_APROBACION", "AUTORIZADO"] as const;
 const PLAZO_HORAS: Record<"AMARILLO" | "ROJO", number> = { AMARILLO: 24, ROJO: 4 };
@@ -149,7 +173,12 @@ export class MotorPiscinasService {
     };
   }
 
-  async registrarMedicion(actor: ActorModulo, dto: z.infer<typeof MedicionDTO>, archivos: Express.Multer.File[] = []) {
+  async registrarMedicion(
+    actor: ActorModulo,
+    dto: z.infer<typeof MedicionDTO>,
+    archivos: Express.Multer.File[] = [],
+    opciones: OpcionesMedicion = {},
+  ) {
     if (dto.clienteMedicionId) {
       const previa = await this.buscarPorClienteId(dto.clienteMedicionId);
       if (previa) {
@@ -160,8 +189,9 @@ export class MotorPiscinasService {
       }
     }
 
-    await exigirPiscinaVisible(this.prisma, actor, dto.piscinaId);
+    if (!opciones.alcanceVerificado) await exigirPiscinaVisible(this.prisma, actor, dto.piscinaId);
     const piscina = await this.cargarPiscina(dto.piscinaId);
+    if (piscina.empresaId !== actor.empresaId) throw errorAplicacion(404, "Piscina no encontrada", "NO_ENCONTRADO");
     if (!piscina.activo) throw errorAplicacion(409, "La piscina está inactiva.", "PISCINA_INACTIVA");
 
     const ahora = new Date();
@@ -190,15 +220,19 @@ export class MotorPiscinasService {
     }
 
     const parametros = await this.cargarParametros(actor.empresaId, dto.resultados.map((r) => r.parametroId));
-    const evidencias = archivos.length
-      ? await subirArchivosModulo({
-          archivos,
-          conjuntoNit: piscina.conjuntoId,
-          conjuntoNombre: piscina.conjuntoNombre,
-          actor,
-          subcarpeta: "Piscinas - mediciones",
-        })
-      : [];
+    const evidencias = [
+      ...(opciones.evidenciasExistentes ?? []),
+      ...(archivos.length
+        ? await subirArchivosModulo({
+            archivos,
+            conjuntoNit: piscina.conjuntoId,
+            conjuntoNombre: piscina.conjuntoNombre,
+            actor,
+            subcarpeta: "Piscinas - mediciones",
+          })
+        : []),
+    ];
+    const operacion = dto.operacion ? datosOperacion(dto.operacion) : null;
 
     const efectos: Efectos = { tareas: [], avisos: [], recomendaciones: [] };
     const medicionId = await this.prisma.$transaction(
@@ -247,6 +281,11 @@ export class MotorPiscinasService {
             estadoObservado: dto.estadoObservado ?? null,
             clienteMedicionId: dto.clienteMedicionId ?? null,
             sinConexion: dto.sinConexion ?? false,
+            tareaId: opciones.tareaId ?? null,
+            tardia: opciones.tardia ?? false,
+            motivoTardia: opciones.motivoTardia ?? null,
+            medidaPorId: opciones.medidaPorId ?? null,
+            ...(operacion ? { operacion: { create: { ...operacion, piscinaId: piscina.id } } } : {}),
             resultados: {
               create: evaluaciones.map(({ r, parametro, rango, evaluacion }) => ({
                 parametroId: parametro.id,
@@ -257,6 +296,7 @@ export class MotorPiscinasService {
                 semaforo: evaluacion.semaforo,
                 desviacion: evaluacion.desviacion,
                 evaluacionJson: { ...evaluacion.snapshot, mensaje: evaluacion.mensaje, direccion: evaluacion.direccion } as Prisma.InputJsonValue,
+                motivo: r.estadoDato === "MEDIDO" ? null : (r.motivo ?? null),
               })),
             },
           },
@@ -294,9 +334,16 @@ export class MotorPiscinasService {
           empresaId: piscina.empresaId,
           conjuntoId: piscina.conjuntoId,
           actor: actorAuditoriaDe(actor),
-          descripcion: `Medición en ${piscina.nombre}${dto.sinConexion ? " (hecha sin señal)" : ""}`,
+          descripcion: `${opciones.tareaId ? "Toma de parámetros" : "Medición"} en ${piscina.nombre}${
+            opciones.tareaId ? ` (tarea #${opciones.tareaId})` : ""
+          }${opciones.tardia ? " registrada después" : ""}${dto.sinConexion ? " (hecha sin señal)" : ""}`,
           datosDespues: {
             sinConexion: dto.sinConexion ?? false,
+            tareaId: opciones.tareaId ?? null,
+            tardia: opciones.tardia ?? false,
+            motivoTardia: opciones.motivoTardia ?? null,
+            medidaPorId: opciones.medidaPorId ?? null,
+            operacion: operacion ? Object.fromEntries(Object.entries(operacion).map(([k, v]) => [k, v?.toString() ?? null])) : null,
             horaAjustada,
             soloHistorial: [...masRecientes],
             resultados: evaluaciones.map(({ r, parametro, evaluacion }) => ({
@@ -323,7 +370,7 @@ export class MotorPiscinasService {
         piscinaId,
         fechaHora: { gte: filtros.desde, lte: filtros.hasta },
       },
-      include: { resultados: { include: { parametro: { select: { codigo: true, nombre: true } } } } },
+      include: incluirMedicion,
       orderBy: { fechaHora: "desc" },
       take: 500,
     });
@@ -352,6 +399,75 @@ export class MotorPiscinasService {
       descripcion: motivo,
     });
     return { ok: true, nota: "Las alertas y tratamientos que generó siguen su curso; revíselos si la medición era errónea." };
+  }
+
+  /**
+   * Corrige una medición mal anotada. Las mediciones no se reescriben: la
+   * original queda anulada con el motivo y se registra otra con su misma
+   * fecha, tarea, fotos y persona que midió, todo o nada. La nueva pasa por el
+   * motor de siempre: si era la última del parámetro, abre o cierra su alerta.
+   */
+  async corregirMedicion(actor: ActorModulo, medicionId: number, dto: z.infer<typeof CorregirMedicionDTO>) {
+    const original = await this.prisma.medicionPiscina.findFirst({
+      where: { id: medicionId, piscina: filtroPiscinasVisibles(actor) },
+      include: incluirMedicion,
+    });
+    if (!original) throw errorAplicacion(404, "Medición no encontrada", "NO_ENCONTRADO");
+    const clienteMedicionId = `correccion-${medicionId}`;
+    const previa = await this.buscarPorClienteId(clienteMedicionId);
+    if (previa) return { ...(await this.resumenMedicion(previa.id)), duplicada: true };
+    if (original.anulada) throw errorAplicacion(409, "La medición ya estaba anulada.", "SIN_CAMBIO");
+    if (Date.now() - original.fechaHora.getTime() > ANTIGUEDAD_MAXIMA_MEDICION_MS) {
+      throw errorAplicacion(400, "Solo se corrigen mediciones de los últimos 45 días.", "FECHA_MEDICION_ANTIGUA");
+    }
+    const operacion =
+      dto.operacion !== undefined ? dto.operacion : original.operacion ? OperacionPiscinaDTO.parse(serializarOperacion(original.operacion)) : null;
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const { count } = await tx.medicionPiscina.updateMany({
+          where: { id: medicionId, anulada: false },
+          data: { anulada: true, anuladaMotivo: `Corregida: ${dto.motivo}`, anuladaPorId: actor.id, anuladaEn: new Date() },
+        });
+        if (count === 0) throw errorAplicacion(409, "La medición ya estaba anulada.", "SIN_CAMBIO");
+        const r = await new MotorPiscinasService(clienteDeLote(tx)).registrarMedicion(
+          actor,
+          {
+            piscinaId: original.piscinaId,
+            fechaHora: original.fechaHora,
+            clienteMedicionId,
+            metodo: original.metodo,
+            equipo: original.equipo,
+            observaciones: dto.observaciones === undefined ? original.observaciones : dto.observaciones || null,
+            estadoObservado: original.estadoObservado,
+            resultados: dto.resultados,
+            operacion,
+          },
+          [],
+          {
+            tareaId: original.tareaId,
+            tardia: original.tardia,
+            motivoTardia: original.motivoTardia,
+            medidaPorId: original.medidaPorId ?? original.registradaPorId,
+            evidenciasExistentes: original.evidencias,
+          },
+        );
+        await new AuditoriaService(tx).registrarEstricto({
+          modulo: ModuloAuditoria.PISCINAS,
+          entidad: "MedicionPiscina",
+          entidadId: medicionId,
+          accion: "CORREGIR_MEDICION",
+          empresaId: actor.empresaId,
+          conjuntoId: original.conjuntoId,
+          actor: actorAuditoriaDe(actor),
+          descripcion: dto.motivo,
+          datosAntes: { resultados: serializarMedicion(original).resultados.map(resumenResultado) },
+          datosDespues: { medicionId: r.medicion.id, resultados: r.medicion.resultados.map(resumenResultado) },
+        });
+        return r;
+      },
+      { timeout: 30_000 },
+    );
   }
 
   async listarAlertas(actor: ActorModulo, filtros: { piscinaId?: number; conjuntoId?: string; soloAbiertas?: boolean }) {
@@ -1228,7 +1344,7 @@ export class MotorPiscinasService {
   private async resumenMedicion(medicionId: number) {
     const medicion = await this.prisma.medicionPiscina.findUniqueOrThrow({
       where: { id: medicionId },
-      include: { resultados: { include: { parametro: { select: { codigo: true, nombre: true } } } } },
+      include: incluirMedicion,
     });
     const alertas = await this.prisma.alertaPiscina.findMany({
       where: { piscinaId: medicion.piscinaId, estado: { in: [...ESTADOS_ALERTA_ABIERTA] } },
@@ -1308,7 +1424,46 @@ export class MotorPiscinasService {
 
 type MedicionConResultados = Prisma.MedicionPiscinaGetPayload<{
   include: { resultados: { include: { parametro: { select: { codigo: true; nombre: true } } } } };
-}>;
+}> & { operacion?: Prisma.RegistroOperacionPiscinaGetPayload<object> | null };
+
+/** Bitácora del día (art. 16) en el tipo que guarda la base. */
+export function datosOperacion(o: NonNullable<z.infer<typeof MedicionDTO>["operacion"]>) {
+  const dec = (v: number | null | undefined) => (v === null || v === undefined ? null : new Prisma.Decimal(v));
+  return {
+    banistas: o.banistas ?? null,
+    retrolavado: o.retrolavado ?? null,
+    retrolavadoMin: o.retrolavadoMin ?? null,
+    horasBomba: dec(o.horasBomba),
+    aguaReposicionM3: dec(o.aguaReposicionM3),
+    presionFiltro: dec(o.presionFiltro),
+    fondoVisible: o.fondoVisible ?? null,
+    averias: o.averias ?? null,
+    mantenimientos: o.mantenimientos ?? null,
+  };
+}
+
+export function serializarOperacion(o: Prisma.RegistroOperacionPiscinaGetPayload<object> | null | undefined) {
+  if (!o) return null;
+  const dec = (v: Prisma.Decimal | null) => (v === null ? null : v.toString());
+  return {
+    banistas: o.banistas,
+    retrolavado: o.retrolavado,
+    retrolavadoMin: o.retrolavadoMin,
+    horasBomba: dec(o.horasBomba),
+    aguaReposicionM3: dec(o.aguaReposicionM3),
+    presionFiltro: dec(o.presionFiltro),
+    fondoVisible: o.fondoVisible,
+    averias: o.averias,
+    mantenimientos: o.mantenimientos,
+  };
+}
+
+const resumenResultado = (r: { codigo: string; estadoDato: string; valor: string | null; semaforo: string }) => ({
+  parametro: r.codigo,
+  estadoDato: r.estadoDato,
+  valor: r.valor,
+  semaforo: r.semaforo,
+});
 
 export function serializarMedicion(m: MedicionConResultados) {
   return {
@@ -1323,6 +1478,11 @@ export function serializarMedicion(m: MedicionConResultados) {
     anulada: m.anulada,
     anuladaMotivo: m.anuladaMotivo,
     sinConexion: m.sinConexion,
+    tareaId: m.tareaId,
+    tardia: m.tardia,
+    motivoTardia: m.motivoTardia,
+    medidaPorId: m.medidaPorId,
+    operacion: serializarOperacion(m.operacion),
     resultados: m.resultados.map((r) => ({
       id: r.id,
       parametroId: r.parametroId,
@@ -1333,6 +1493,7 @@ export function serializarMedicion(m: MedicionConResultados) {
       unidad: r.unidad,
       semaforo: r.semaforo,
       desviacion: r.desviacion?.toString() ?? null,
+      motivo: r.motivo,
       mensaje: (r.evaluacionJson as Record<string, unknown>)?.mensaje ?? null,
       rango: {
         minimo: (r.evaluacionJson as Record<string, unknown>)?.minimo ?? null,

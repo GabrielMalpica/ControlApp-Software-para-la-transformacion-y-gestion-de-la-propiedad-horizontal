@@ -24,6 +24,7 @@ import {
 import { formatearPesos } from "../../utils/dineroCop";
 import { exigirConjuntoDeEmpresa, exigirPiscinaVisible, filtroPiscinasVisibles } from "./alcance";
 import { PanelPiscinasService } from "./PanelPiscinasService";
+import { ReportesPiscinasService } from "./ReportesPiscinasService";
 
 export type AlcanceInformePiscinas = "PISCINA" | "CLIENTE" | "INTERNO";
 
@@ -120,6 +121,16 @@ export class InformePiscinasService {
       }),
     ]);
 
+    // Cobertura de las tomas previstas (actividades con el check), aparte de
+    // las desviaciones: registrar no es lo mismo que cumplir.
+    const cobertura = (
+      await new ReportesPiscinasService(this.prisma).calendario(actor, {
+        mes: `${opciones.anio}-${String(opciones.mes).padStart(2, "0")}`,
+        ...(alcance === "PISCINA" ? { piscinaId: opciones.piscinaId } : opciones.conjuntoId ? { conjuntoId: opciones.conjuntoId } : {}),
+      })
+    ).totales;
+    const tardias = mediciones.filter((m) => m.tardia).length;
+
     const titulo =
       alcance === "PISCINA" ? "Informe mensual de piscina" : alcance === "CLIENTE" ? "Informe mensual de piscinas" : "Informe interno de piscinas";
     const periodo = `${MESES[opciones.mes - 1]} de ${opciones.anio}`;
@@ -141,6 +152,13 @@ export class InformePiscinasService {
       ["Periodo", periodo],
       ["Piscinas", piscinas.map((p) => p.nombre).join(", ")],
       ["Mediciones registradas", mediciones.length],
+      [
+        "Tomas de parámetros previstas",
+        cobertura.previstas
+          ? `${cobertura.previstas} · cumplimiento ${cobertura.cobertura ?? "—"} % (a tiempo ${cobertura.hechas}, después ${cobertura.tardias}, faltantes ${cobertura.faltantes}${cobertura.pendientes ? `, por hacer ${cobertura.pendientes}` : ""})`
+          : "Sin actividades de toma programadas",
+      ],
+      ["Tomas registradas después", tardias],
       ["Resultados evaluados", evaluables.length],
       ["Conformidad de parámetros", conformidad],
       ["Desviaciones (alertas) del periodo", alertas.filter((a) => a.abiertaEn >= desde).length],

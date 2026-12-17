@@ -194,6 +194,8 @@ export function tabla(doc: Documento, columnas: Columna[], filas: Array<Array<un
       doc.addPage();
       doc.y = 50;
       pintarEncabezado();
+      // El encabezado deja la letra en negrita: la fila sigue en la normal.
+      doc.font("Helvetica").fontSize(8.5);
     }
     const y = doc.y;
     const fondo = opciones.colorFila?.(indice) ?? (indice % 2 ? COLORES.suave : null);
@@ -231,9 +233,12 @@ export function graficaLineas(
     max += 1;
     min -= 1;
   }
+  const sinNegativos = min >= 0;
   const margen = (max - min) * 0.1;
   min -= margen;
   max += margen;
+  // Valores que no pueden ser negativos (concentraciones): el eje no baja de 0.
+  if (sinNegativos && min < 0) min = 0;
   const tiempos = puntos.map((p) => p.fecha.getTime());
   const t0 = Math.min(...tiempos);
   const t1 = Math.max(...tiempos) === t0 ? t0 + 1 : Math.max(...tiempos);

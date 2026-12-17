@@ -115,6 +115,54 @@ describe("esquemas publicables por MCP", () => {
     expect(ESQUEMAS_ORDENES.length).toBeGreaterThan(10);
   });
 
+  test("las tomas de parámetros reciben quién midió por referencia, nunca por cédula", () => {
+    const entrada = herramienta("previsualizar_operacion_piscinas").entrada;
+    const toma = {
+      accion: "registrar_toma_parametros",
+      tareaId: 81,
+      piscinaId: 3,
+      fechaHora: "2026-12-10T08:30:00-05:00",
+      motivoTardia: "Planilla en papel del fin de semana",
+      resultados: [
+        { parametroId: 1, estadoDato: "MEDIDO", valor: 1.4 },
+        { parametroId: 2, estadoDato: "NO_MEDIDO", motivo: "Sin reactivo" },
+      ],
+      operacion: { banistas: 12, retrolavado: true, horasBomba: 8 },
+    };
+    expect(entrada.safeParse({ acciones: [{ ...toma, medidaPorRef: refs.crear("op", "1234567") }] }).success).toBe(true);
+    expect(entrada.safeParse({ acciones: [{ ...toma, medidaPorRef: refs.crear("sup", "7654321") }] }).success).toBe(true);
+    expect(entrada.safeParse({ acciones: [toma] }).success).toBe(true);
+    expect(entrada.safeParse({ acciones: [{ ...toma, medidaPorId: "1234567" }] }).success).toBe(false);
+    // Los químicos usados ese día van con la toma (se descuentan al cerrar la tarea).
+    expect(entrada.safeParse({ acciones: [{ ...toma, insumosUsados: [{ insumoId: 5, cantidad: 1.5 }] }] }).success).toBe(true);
+    expect(entrada.safeParse({ acciones: [{ ...toma, insumosUsados: [{ insumoId: 5, cantidad: 0 }] }] }).success).toBe(false);
+    expect(entrada.safeParse({ acciones: [{ ...toma, medidaPorRef: "1234567" }] }).success).toBe(false);
+    // Lo publicado (JSON Schema) se puede generar con la bitácora del día incluida.
+    for (const nombre of ["previsualizar_operacion_piscinas", "previsualizar_configuracion_piscinas", "consultar_piscinas"]) {
+      expect(() => (herramienta(nombre).entrada as any)["~standard"].jsonSchema.input({ target: "draft-2020-12" })).not.toThrow();
+    }
+  });
+
+  test("crear la piscina pide su lugar y cambiar_lugar acepta un lugar por nombres", () => {
+    const entrada = herramienta("previsualizar_configuracion_piscinas").entrada;
+    const piscina = { accion: "crear_piscina", conjuntoId: "900", nombre: "Piscina adultos", tipo: "PISCINA", forma: "RECTANGULAR" };
+    expect(entrada.safeParse({ acciones: [{ ...piscina, elementoId: 12 }] }).success).toBe(true);
+    expect(entrada.safeParse({ acciones: [{ ...piscina, lugar: { ubicacion: "Zonas comunes", zona: "Zona húmeda", area: "Piscina" } }] }).success).toBe(true);
+    expect(
+      entrada.safeParse({ acciones: [{ accion: "cambiar_lugar", piscinaId: 3, lugar: { ubicacion: "Club", zona: "Piscinas" }, moverActividades: true }] }).success,
+    ).toBe(true);
+    expect(
+      entrada.safeParse({
+        acciones: [{ accion: "crear_preventivas", piscinaId: 3, actividades: [{ descripcion: "Toma de parámetros", frecuencia: "DIARIA", duracionMinutos: 20, requiereTomaParametros: true }] }],
+      }).success,
+    ).toBe(true);
+    expect(entrada.safeParse({ acciones: [{ accion: "marcar_toma_preventiva", preventivaId: 44, requiereTomaParametros: true }] }).success).toBe(true);
+    // Las preventivas masivas aceptan el check; la carga de un conjunto nuevo no (aún no hay piscinas).
+    const masivas = herramienta("previsualizar_crear_preventivas").entrada;
+    const fila = { conjuntoId: "900", ubicacion: "Zonas comunes", zona: "Piscina", descripcion: "Toma de parámetros", frecuencia: "DIARIA", duracionMinutos: 20 };
+    expect(masivas.safeParse({ preventivas: [{ ...fila, requiereTomaParametros: true }] }).success).toBe(true);
+  });
+
   test("la hoja de vida no acepta rol, estado activo, contraseña ni conjunto", () => {
     const entrada = herramienta("previsualizar_hoja_vida_operarios").entrada;
     const ref = refs.crear("op", "1234567");
@@ -204,6 +252,10 @@ describe("aprobación en ControlApp", () => {
     }
     const operar = op("operar_piscinas");
     expect(operar.requiereAprobacionHumana({ acciones: [{ accion: "registrar_medicion" }] })).toBe(true);
+    expect(operar.requiereAprobacionHumana({ acciones: [{ accion: "registrar_toma_parametros" }] })).toBe(true);
+    expect(operar.requiereAprobacionHumana({ acciones: [{ accion: "corregir_medicion" }] })).toBe(true);
+    expect(configurar.requiereAprobacionHumana({ acciones: [{ accion: "cambiar_lugar" }] })).toBe(false);
+    expect(configurar.requiereAprobacionHumana({ acciones: [{ accion: "marcar_toma_preventiva" }] })).toBe(false);
     expect(operar.requiereAprobacionHumana({ acciones: [{ accion: "cambiar_estado", estado: "RESTRINGIDA" }] })).toBe(false);
     expect(operar.requiereAprobacionHumana({ acciones: [{ accion: "cambiar_estado", estado: "HABILITADA" }] })).toBe(true);
     const muchas = Array.from({ length: UMBRALES_APROBACION.accionesModulo + 1 }, () => ({ accion: "crear_parametro" }));

@@ -31,6 +31,7 @@ const APROBACION_MODULO = `Más de ${UMBRALES_APROBACION.accionesModulo} accione
 
 const operarioRef = z.string().regex(/^op_[A-Za-z0-9_-]+$/, "Referencia op_ de listar_personal.");
 const supervisorRef = z.string().regex(/^sup_[A-Za-z0-9_-]+$/, "Referencia sup_ de listar_personal.");
+const personaRef = z.string().regex(/^(op|sup)_[A-Za-z0-9_-]+$/, "Referencia op_ o sup_ de listar_personal.");
 
 /** Cambia los ids de personas de una acción por referencias op_/sup_. */
 function conReferencias(esquema: z.ZodObject<any>): z.ZodObject<any> {
@@ -51,17 +52,27 @@ function conReferencias(esquema: z.ZodObject<any>): z.ZodObject<any> {
     forma.supervisorRef = supervisorRef.nullable().optional().describe("Supervisor (sup_ de listar_personal).");
     cambia = true;
   }
+  if ("medidaPorId" in forma) {
+    delete forma.medidaPorId;
+    forma.medidaPorRef = personaRef
+      .optional()
+      .describe("Quién midió de verdad (op_ o sup_; los operarios de la tarea salen en tomas_pendientes). Si falta, queda quien registra.");
+    cambia = true;
+  }
   return cambia ? z.object(forma).strict() : esquema;
 }
 
 function resolverPersonas(ctx: ContextoHerramienta, accion: Record<string, unknown>): Record<string, unknown> {
-  const { operarioRefs, responsableOperarioRef, supervisorRef: sup, ...resto } = accion;
+  const { operarioRefs, responsableOperarioRef, supervisorRef: sup, medidaPorRef, ...resto } = accion;
   const salida: Record<string, unknown> = { ...resto };
   if (Array.isArray(operarioRefs)) salida.operariosIds = [...new Set(operarioRefs.map((r) => ctx.refs.resolver(String(r), "op")))];
   if (responsableOperarioRef !== undefined) {
     salida.responsableOperarioId = responsableOperarioRef ? ctx.refs.resolver(String(responsableOperarioRef), "op") : null;
   }
   if (sup !== undefined) salida.supervisorId = sup ? ctx.refs.resolver(String(sup), "sup") : null;
+  if (typeof medidaPorRef === "string") {
+    salida.medidaPorId = ctx.refs.resolver(medidaPorRef, medidaPorRef.startsWith("sup_") ? "sup" : "op");
+  }
   return salida;
 }
 
@@ -168,7 +179,7 @@ export const herramientasModulos = [
     nombre: "consultar_piscinas",
     titulo: "Piscinas, química del agua y operación",
     descripcion:
-      "Consulta el módulo Piscinas con las reglas de la app. EMPIEZA con que=\"guia\": explica cómo se configura el catálogo químico y las piscinas, qué le falta a la empresa (parámetros sin rango, productos y fórmulas sin validar, piscinas sin volumen o sin parámetros) y las reglas. Otras: panel (conjuntoId, piscinaId), indicadores (desde, hasta), piscinas (conjuntoId), piscina, historial, formulario_medicion y mediciones (piscinaId), alertas (soloAbiertas), tratamientos (estado), laboratorios, parametros, rangos (id del parámetro), productos, necesidades_quimicos, actividades_sugeridas.",
+      "Consulta el módulo Piscinas con las reglas de la app. EMPIEZA con que=\"guia\": explica cómo se configura el catálogo químico y las piscinas, qué le falta a la empresa (parámetros sin rango, productos y fórmulas sin validar, piscinas sin volumen o sin parámetros) y las reglas. Otras: panel (conjuntoId, piscinaId), indicadores (desde, hasta), conjuntos (cuántas piscinas tiene cada conjunto y cuáles tienen el servicio sin piscina), lugares (conjuntoId: ubicación → zona → área, con las que ya son piscina; para crear_piscina o cambiar_lugar), piscinas (conjuntoId), piscina, resumen (piscinaId: cómo está hoy el agua de una piscina: última lectura de cada parámetro contra su rango, alertas abiertas con su valor y límite, químicos con existencias bajas en el conjunto y últimas mediciones), historial, formulario_medicion y mediciones (piscinaId), tomas_pendientes (conjuntoId, piscinaId, desde, hasta: tareas marcadas \"Requiere toma de parámetros\" cerradas sin toma o vencidas, con sus operarios y los parámetros a medir de cada piscina), alertas (soloAbiertas), tratamientos (estado), laboratorios, parametros, rangos (id del parámetro), productos, necesidades_quimicos, actividades_sugeridas.",
     modulo: "piscinas",
     version: 1,
     scope: "piscinas:read",
@@ -196,7 +207,7 @@ export const herramientasModulos = [
   definirHerramienta({
     nombre: "previsualizar_configuracion_piscinas",
     titulo: "Configurar piscinas y catálogo químico (lote)",
-    descripcion: `Catálogo químico y fichas en lote: crear_parametro / editar_parametro, nueva_version_rango (mínimo, máximo, objetivo, críticos y fuente; sensible), crear_producto (insumoId o insumoNuevo) / editar_producto, validar_producto (sensible), agregar_incompatibilidad, crear_formula (dosis de referencia, volumen, cambio, condiciones y fuente) / validar_formula (sensible) / retirar_formula, crear_piscina (conjunto, tipo, forma y medidas: el servidor estima el volumen) / editar_piscina, confirmar_volumen (sensible), configurar_parametros (qué medir y cada cuántas horas), cambiar_activo, crear_preventivas. Nunca inventes rangos, dosis ni fórmulas: vienen de la ficha técnica, la norma o el protocolo que dé el gerente. ${AVISO_LOTE} ${APROBACION_MODULO}`,
+    descripcion: `Catálogo químico y fichas en lote: crear_parametro / editar_parametro, nueva_version_rango (mínimo, máximo, objetivo, críticos y fuente; sensible), crear_producto (insumoId o insumoNuevo) / editar_producto, validar_producto (sensible), agregar_incompatibilidad, crear_formula (dosis de referencia, volumen, cambio, condiciones y fuente) / validar_formula (sensible) / retirar_formula, crear_piscina (conjunto y su lugar: elementoId de un área o zona de consultar_piscinas que=\"lugares\", o lugar {ubicacion, zona, area} por nombres, que crea lo que falte; tipo, forma y medidas: el servidor estima el volumen) / editar_piscina, cambiar_lugar (pasa las preventivas y tareas abiertas con moverActividades), confirmar_volumen (sensible), configurar_parametros (qué medir y cada cuántas horas), cambiar_activo, crear_preventivas (DIARIA, SEMANAL o QUINCENAL con diaSemanaProgramado, MENSUAL con diaMesProgramado; las de varios meses van por previsualizar_crear_preventivas con sus fechas; requiereTomaParametros=true en la actividad que pide el formulario de parámetros al cerrarla, como \"Toma de parámetros\"), marcar_toma_preventiva (pone o quita ese check en una preventiva que ya existe; el lugar debe tener piscina). Nunca inventes rangos, dosis ni fórmulas: vienen de la ficha técnica, la norma o el protocolo que dé el gerente. ${AVISO_LOTE} ${APROBACION_MODULO}`,
     modulo: "piscinas",
     version: 1,
     scope: "piscinas:write",
@@ -208,7 +219,7 @@ export const herramientasModulos = [
   definirHerramienta({
     nombre: "previsualizar_operacion_piscinas",
     titulo: "Mediciones, tratamientos y estados de piscinas (lote)",
-    descripcion: `Operación de piscinas en lote: registrar_medicion (resultados por parámetro; abre alertas y propone tratamientos; sensible), anular_medicion (sensible), recalcular_alerta, descartar_alerta (sensible), aprobar_tratamiento (crea la tarea y reserva el químico; sensible), verificar_tratamiento (sensible), registrar_laboratorio y revisar_laboratorio (concepto FAVORABLE es sensible), cambiar_estado (HABILITADA reabre: sensible), solicitar_quimicos. Las fotos de las mediciones y los soportes de laboratorio se agregan en ControlApp. ${AVISO_LOTE} ${APROBACION_MODULO}`,
+    descripcion: `Operación de piscinas en lote: registrar_toma_parametros (completa en bloque las tomas que faltan en tareas marcadas, de consultar_piscinas que=\"tomas_pendientes\": tareaId, piscinaId, fechaHora real, medidaPorRef, motivoTardia, resultados y bitácora del día en operacion; queda \"registrada después\" y cierra la tarea si sigue abierta; sensible), registrar_medicion (resultados por parámetro; abre alertas y propone tratamientos; sensible), anular_medicion (sensible), corregir_medicion (medicionId mal anotada: queda anulada y se registra otra con la misma fecha, tarea y persona; resultados completos; sensible), recalcular_alerta, descartar_alerta (sensible), aprobar_tratamiento (crea la tarea y reserva el químico; sensible), verificar_tratamiento (sensible), registrar_laboratorio y revisar_laboratorio (concepto FAVORABLE es sensible), cambiar_estado (HABILITADA reabre: sensible), solicitar_quimicos. Las fotos de las mediciones y los soportes de laboratorio se agregan en ControlApp. ${AVISO_LOTE} ${APROBACION_MODULO}`,
     modulo: "piscinas",
     version: 1,
     scope: "piscinas:write",

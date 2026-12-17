@@ -181,6 +181,7 @@ class OperarioApi {
     String? observaciones,
     List<Map<String, num>> insumosUsados = const [],
     List<EvidenciaAdjunto> evidencias = const [],
+    List<Map<String, dynamic>>? tomaParametros,
     String? clienteCierreId,
     DateTime? fechaFinalizarTarea,
     bool sinConexion = false,
@@ -229,6 +230,10 @@ class OperarioApi {
 
       if (insumosUsados.isNotEmpty) {
         req.fields['insumosUsados'] = jsonEncode(insumosUsados);
+      }
+      // Toma de parámetros de las tareas de piscina con el check.
+      if (tomaParametros != null && tomaParametros.isNotEmpty) {
+        req.fields['tomaParametros'] = jsonEncode(tomaParametros);
       }
 
       await adjuntarEvidencias(req, evidencias);

@@ -108,6 +108,7 @@ class TransporteSyncHttp implements TransporteSync {
       fechaFinalizarTarea: cierre.fechaCierreLocal,
       sinConexion: true,
       horaEstimada: cierre.fechaCierreEstimada,
+      tomaParametros: cierre.tomaParametros,
       timeout: tiempoLimiteEnvio,
     );
   }

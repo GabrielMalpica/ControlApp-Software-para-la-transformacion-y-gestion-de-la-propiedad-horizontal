@@ -1,4 +1,6 @@
+import '../../api/modulos_http.dart';
 import '../../api/piscinas_api.dart';
+import '../../model/piscina_models.dart';
 import '../session_service.dart';
 import 'cierre_tarea_offline_store.dart';
 
@@ -58,6 +60,45 @@ class PiscinasSinSenal {
       final copia = await _copia(clave);
       if (copia == null || copia.datos.isEmpty) rethrow;
       return LecturaPiscinas(copia.datos.first, copiaDel: copia.actualizadoEn);
+    }
+  }
+
+  /// Formulario de la toma de parámetros de una tarea: con señal, el del
+  /// servidor (y se guarda la copia de cada piscina); sin señal, la copia
+  /// guardada de cada piscina de [piscinasIds] (las de la tarea).
+  Future<LecturaPiscinas<List<FormularioPiscinaToma>>> formularioToma(
+    int tareaId,
+    List<int> piscinasIds,
+  ) async {
+    try {
+      final datos = await _api.formularioTomaCrudo(tareaId);
+      final piscinas = listaMapas(datos['piscinas']);
+      for (final p in piscinas) {
+        final id = (mapa(p['piscina'])['id'] as num?)?.toInt();
+        if (id != null) {
+          await _guardar(CierreTareaOfflineStore.claveFormularioPiscina(id), [
+            p,
+          ]);
+        }
+      }
+      return LecturaPiscinas(
+        piscinas.map(FormularioPiscinaToma.fromJson).toList(),
+      );
+    } catch (e) {
+      if (piscinasIds.isEmpty) rethrow;
+      final out = <FormularioPiscinaToma>[];
+      DateTime? masVieja;
+      for (final id in piscinasIds) {
+        final copia = await _copia(
+          CierreTareaOfflineStore.claveFormularioPiscina(id),
+        );
+        if (copia == null || copia.datos.isEmpty) rethrow;
+        out.add(FormularioPiscinaToma.fromJson(copia.datos.first));
+        if (masVieja == null || copia.actualizadoEn.isBefore(masVieja)) {
+          masVieja = copia.actualizadoEn;
+        }
+      }
+      return LecturaPiscinas(out, copiaDel: masVieja);
     }
   }
 

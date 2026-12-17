@@ -160,6 +160,7 @@ class ActividadCard extends StatelessWidget {
       if (trabajadores.length > 1)
         'Actividad compartida por ${trabajadores.length} personas',
       if (simultaneas > 1) '$simultaneas actividades a la vez',
+      if (tarea.requiereTomaParametros) 'Pide toma de parámetros de la piscina',
     ];
     return '${partes.join('. ')}.';
   }
@@ -192,6 +193,11 @@ class ActividadCard extends StatelessWidget {
         if (visual.esEspecial) EspecialBadge(compacto: compacto),
         if (simultaneas > 1)
           SimultaneaBadge(cantidad: simultaneas, compacto: compacto),
+        if (tarea.requiereTomaParametros)
+          TomaParametrosBadge(
+            compacto: compacto,
+            pendiente: estado.cerrada && tarea.tomaPendiente,
+          ),
       ],
     );
   }

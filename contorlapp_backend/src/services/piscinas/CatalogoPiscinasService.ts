@@ -20,6 +20,7 @@ import type {
   RangoParametroDTO,
 } from "../../model/Piscinas";
 import { AuditoriaService } from "../AuditoriaService";
+import { claveReserva, disponibilidad } from "../insumos/reservasInsumo";
 
 const decimal = (v: number | null | undefined) => (v === null || v === undefined ? null : new Prisma.Decimal(v));
 
@@ -129,13 +130,66 @@ export class CatalogoPiscinasService {
       },
       orderBy: { insumo: { nombre: "asc" } },
     });
+    const existencias = await this.existenciasPorConjunto(
+      actor,
+      productos.map((p) => p.insumoId),
+    );
     return productos.map((p) => ({
       ...p,
       nombre: p.insumo.nombre,
       unidadInventario: p.insumo.unidad,
+      // Solo el equipo interno ve el inventario de todos los conjuntos.
+      ...(existencias ? { existencias: existencias.get(p.insumoId) ?? [] } : {}),
       formulas: p.formulas.map(serializarFormula),
       incompatibles: p.incompatibles.map((i) => ({ id: i.id, productoId: i.incompatibleConId, nombre: i.incompatibleCon.insumo.nombre, motivo: i.motivo })),
     }));
+  }
+
+  /**
+   * Cuánto hay de cada químico en el inventario de cada conjunto (con lo
+   * reservado por tratamientos autorizados y órdenes). El producto es un
+   * insumo del catálogo: lo que entra al conjunto y lo que gastan los cierres
+   * se mueve en ese mismo inventario. `null` para quien no es del equipo
+   * interno (el operario ve el inventario de su conjunto en otra pantalla).
+   */
+  private async existenciasPorConjunto(actor: ActorModulo, insumoIds: number[]) {
+    if (!["gerente", "jefe_operaciones", "supervisor"].includes(actor.rol)) return null;
+    const porInsumo = new Map<
+      number,
+      Array<{ conjuntoId: string; conjunto: string; cantidad: number; reservado: number; disponible: number }>
+    >();
+    if (!insumoIds.length) return porInsumo;
+    const filas = await this.prisma.inventarioInsumo.findMany({
+      where: {
+        insumoId: { in: insumoIds },
+        inventario: { conjunto: { empresaId: actor.empresaId } },
+      },
+      select: {
+        insumoId: true,
+        inventario: { select: { conjunto: { select: { nit: true, nombre: true } } } },
+      },
+    });
+    const dispo = await disponibilidad(
+      this.prisma,
+      actor.empresaId,
+      filas.map((f) => ({ conjuntoId: f.inventario.conjunto.nit, insumoId: f.insumoId })),
+    );
+    for (const f of filas) {
+      const { nit, nombre } = f.inventario.conjunto;
+      const d = dispo.get(claveReserva(nit, f.insumoId));
+      if (!d) continue;
+      const lista = porInsumo.get(f.insumoId) ?? [];
+      lista.push({
+        conjuntoId: nit,
+        conjunto: nombre,
+        cantidad: d.existencias.toNumber(),
+        reservado: d.reservado.toNumber(),
+        disponible: d.disponible.toNumber(),
+      });
+      porInsumo.set(f.insumoId, lista);
+    }
+    for (const lista of porInsumo.values()) lista.sort((a, b) => a.conjunto.localeCompare(b.conjunto, "es"));
+    return porInsumo;
   }
 
   /**

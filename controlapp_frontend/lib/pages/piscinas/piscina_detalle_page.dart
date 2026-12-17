@@ -3,12 +3,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_application_1/api/modulos_http.dart';
 import 'package:flutter_application_1/api/piscinas_api.dart';
 import 'package:flutter_application_1/model/piscina_models.dart';
+import 'package:flutter_application_1/pages/piscinas/nueva_piscina_page.dart'
+    show frecuenciasToma, textoFrecuencia;
 import 'package:flutter_application_1/pages/piscinas/piscina_form_page.dart';
+import 'package:flutter_application_1/pages/piscinas/piscinas_reportes_page.dart';
 import 'package:flutter_application_1/pages/piscinas/registrar_medicion_page.dart';
+import 'package:flutter_application_1/pages/piscinas/tomas_pendientes_page.dart';
 import 'package:flutter_application_1/pdf/pdf_actions.dart';
 import 'package:flutter_application_1/service/app_error.dart';
+import 'package:flutter_application_1/service/app_feedback.dart';
 import 'package:flutter_application_1/service/permission_service.dart';
+import 'package:flutter_application_1/service/theme.dart';
 import 'package:flutter_application_1/widgets/modulos/modulos_ui.dart';
+import 'package:flutter_application_1/widgets/piscinas/formulario_toma_parametros.dart';
+import 'package:flutter_application_1/widgets/piscinas/selector_lugar_piscina.dart';
+import 'package:flutter_application_1/widgets/piscinas/panel_piscina.dart';
 
 /// Detalle de una piscina: ficha, volumen, seguridad, estado operativo,
 /// parámetros, mediciones, laboratorio, preventivo e informes.
@@ -25,6 +34,7 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
   final PiscinasApi _api = PiscinasApi();
   PiscinaFicha? _ficha;
   List<Map<String, dynamic>> _mediciones = const [];
+  int _tomasPendientes = 0;
   bool _cargando = true;
   String? _error;
 
@@ -45,10 +55,16 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
     try {
       final ficha = await _api.obtener(_id);
       final mediciones = await _api.mediciones(_id);
+      final pendientes = _can('piscinas.medir')
+          ? await _api
+                .tomasPendientes(piscinaId: _id)
+                .catchError((_) => <String, dynamic>{})
+          : const <String, dynamic>{};
       if (!mounted) return;
       setState(() {
         _ficha = ficha;
         _mediciones = mediciones;
+        _tomasPendientes = (pendientes['total'] as num?)?.toInt() ?? 0;
       });
     } catch (e) {
       if (mounted) setState(() => _error = AppError.messageOf(e));
@@ -66,7 +82,10 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
   Widget build(BuildContext context) {
     final f = _ficha;
     return Scaffold(
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
+        backgroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
         title: Text(f?.nombre ?? 'Piscina'),
         actions: [
           if (f != null && _can('piscinas.gestionar'))
@@ -80,6 +99,20 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
                 );
                 if (ok == true) _cargar();
               },
+            ),
+          if (f != null)
+            IconButton(
+              tooltip: 'Reportes: tendencia, cumplimiento, libro y cartel',
+              icon: const Icon(Icons.insights_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PiscinasReportesPage(
+                    conjuntoId: f.conjuntoId,
+                    piscinaId: f.id,
+                  ),
+                ),
+              ),
             ),
           if (f != null && _can('piscinas.informes'))
             PopupMenuButton<String>(
@@ -156,10 +189,10 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
     return RefreshIndicator(
       onRefresh: _cargar,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
         children: [
-          Card(
-            child: Padding(
+          _tarjeta(
+            Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,6 +269,8 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
               ),
             ),
           ),
+          _seccionLugar(f),
+          _seccionToma(f),
           _seccion('Volumen', [
             DatosLista([
               ('Método', etiquetaEstado(f.campo('metodoVolumen'))),
@@ -276,7 +311,11 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
               ),
               (
                 'Profundidad',
-                '${f.campo('profundidadMinM') ?? '—'} a ${f.campo('profundidadMaxM') ?? '—'} m (prom. ${f.campo('profundidadPromedioM') ?? '—'})',
+                textoProfundidad(
+                  minima: f.campo('profundidadMinM'),
+                  maxima: f.campo('profundidadMaxM'),
+                  promedio: f.campo('profundidadPromedioM'),
+                ),
               ),
               (
                 'Zonas',
@@ -312,7 +351,7 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
                   '${c.nombre}${c.obligatorio ? ' · obligatorio' : ''}${c.activo ? '' : ' (inactivo)'}',
                 ),
                 subtitle: Text(
-                  'Cada ${c.frecuenciaHoras} h · última: ${c.ultimaLectura == null ? '—' : '${c.ultimaLectura!['valor']} ${c.unidad} (${formatoFecha(c.ultimaLectura!['fechaHora'], conHora: true)})'}',
+                  '${textoFrecuencia(c.frecuenciaHoras)} · última: ${c.ultimaLectura == null ? '—' : '${c.ultimaLectura!['valor']} ${c.unidad} (${formatoFecha(c.ultimaLectura!['fechaHora'], conHora: true)})'}',
                 ),
                 trailing: c.ultimaLectura == null
                     ? null
@@ -332,21 +371,12 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
                 title: Text(
                   '${formatoFecha(m['fechaHora'], conHora: true)}${m['anulada'] == true ? ' · ANULADA' : ''}',
                 ),
-                subtitle: Text(
-                  listaMapas(m['resultados'])
-                      .map(
-                        (r) =>
-                            '${r['codigo']} ${r['valor'] ?? etiquetaEstado('${r['estadoDato']}')}',
-                      )
-                      .join(' · '),
-                ),
+                subtitle: Text(_resumenMedicion(m)),
                 children: [
                   for (final r in listaMapas(m['resultados']))
                     ListTile(
                       dense: true,
-                      title: Text(
-                        '${r['parametro']}: ${r['valor'] ?? etiquetaEstado('${r['estadoDato']}')} ${r['valor'] == null ? '' : r['unidad']}',
-                      ),
+                      title: Text('${r['parametro']}: ${resultadoVisible(r)}'),
                       subtitle: Text('${r['mensaje'] ?? ''}'),
                       trailing: SemaforoChip('${r['semaforo']}'),
                     ),
@@ -375,15 +405,17 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
               ),
           ]),
           _seccion('Mantenimiento preventivo', [
-            for (final p in f.preventivas)
+            for (final p in f.preventivas.where(
+              (p) => p['requiereTomaParametros'] != true,
+            ))
               ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 title: Text('${p['descripcion']}'),
                 subtitle: Text(etiquetaEstado('${p['frecuencia']}')),
               ),
-            if (f.preventivas.isEmpty)
-              const Text('Sin actividades preventivas.'),
+            if (!f.preventivas.any((p) => p['requiereTomaParametros'] != true))
+              const Text('Sin otras actividades preventivas.'),
             if (_can('piscinas.gestionar'))
               OutlinedButton(
                 onPressed: _plantillaPreventivas,
@@ -409,8 +441,193 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
     );
   }
 
-  Widget _seccion(String titulo, List<Widget> hijos) => Card(
-    child: Padding(
+  // Material (no un Container decorado): las ListTile de adentro necesitan
+  // pintar su tinta sobre la tarjeta.
+  Widget _tarjeta(Widget hijo) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.grey.shade300),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: hijo,
+    ),
+  );
+
+  Widget _seccionLugar(PiscinaFicha f) {
+    final automatico = f.datos['lugarAutomatico'] == true;
+    return _seccion('Lugar en el conjunto', [
+      Row(
+        children: [
+          const Icon(Icons.place_outlined, color: AppTheme.primary),
+          const SizedBox(width: 8),
+          Expanded(child: Text(f.campo('lugar') ?? 'Sin lugar')),
+        ],
+      ),
+      if (automatico) ...[
+        const SizedBox(height: 8),
+        const PildoraToma(
+          texto:
+              'Está en el lugar que se creaba solo. Muévela al área real de la piscina para que sus tareas queden ligadas.',
+          color: Color(0xFFB7791F),
+        ),
+      ],
+      const SizedBox(height: 4),
+      const Text(
+        'Las tareas que se hacen en este lugar (o en su zona) son las de esta piscina.',
+        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+      ),
+      if (_can('piscinas.gestionar'))
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: OutlinedButton.icon(
+            onPressed: _cambiarLugar,
+            icon: const Icon(Icons.edit_location_alt_outlined),
+            label: const Text('Cambiar lugar'),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _seccionToma(PiscinaFicha f) {
+    final tomas = f.preventivas
+        .where((p) => p['requiereTomaParametros'] == true)
+        .toList();
+    return _seccion('Toma de parámetros', [
+      if (tomas.isEmpty)
+        const Text(
+          'Ninguna tarea pide la toma de parámetros todavía. Crea una o marca el check "Requiere toma de parámetros" en una preventiva de este lugar.',
+          style: TextStyle(color: AppTheme.textMuted),
+        ),
+      for (final p in tomas)
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(
+            Icons.fact_check_outlined,
+            color: Color(0xFF0C4A6E),
+          ),
+          title: Text('${p['descripcion']}'),
+          subtitle: Text(
+            '${etiquetaEstado('${p['frecuencia']}')}${p['elementoId'] != f.datos['elementoId'] ? ' · en la zona (cubre esta piscina)' : ''}',
+          ),
+        ),
+      if (_can('piscinas.medir'))
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Material(
+            color: _tomasPendientes > 0
+                ? const Color(0xFFB7791F).withValues(alpha: 0.08)
+                : AppTheme.background,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(
+                Icons.pending_actions,
+                color: _tomasPendientes > 0
+                    ? const Color(0xFFB7791F)
+                    : AppTheme.textMuted,
+              ),
+              title: Text(
+                _tomasPendientes == 0
+                    ? 'Sin tomas pendientes'
+                    : cuantos(
+                        _tomasPendientes,
+                        'toma pendiente',
+                        'tomas pendientes',
+                      ),
+              ),
+              subtitle: const Text('Cerradas sin la toma o vencidas'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => TomasPendientesPage(
+                      piscinaId: _id,
+                      titulo: 'Tomas pendientes · ${f.nombre}',
+                    ),
+                  ),
+                );
+                _cargar();
+              },
+            ),
+          ),
+        ),
+      if (_can('piscinas.gestionar') && tomas.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: FilledButton.tonalIcon(
+            onPressed: _crearTareaToma,
+            icon: const Icon(Icons.add_task),
+            label: const Text('Crear tarea diaria de toma'),
+          ),
+        ),
+    ]);
+  }
+
+  Future<void> _crearTareaToma() async {
+    final ok = await confirmar(
+      context,
+      titulo: 'Crear tarea de toma de parámetros',
+      mensaje:
+          'Se crea una actividad preventiva diaria "Toma de parámetros" en el lugar de la piscina, con el formulario al cerrarla. Entra al cronograma con el próximo borrador del mes.',
+      accion: 'Crear',
+    );
+    if (!ok) return;
+    await _accion(
+      () => _api.crearPreventivas(_id, [
+        {
+          'descripcion': 'Toma de parámetros',
+          'frecuencia': 'DIARIA',
+          'duracionMinutos': 20,
+          'requiereTomaParametros': true,
+        },
+      ]),
+      'Tarea creada.',
+    );
+  }
+
+  Future<void> _cambiarLugar() async {
+    final f = _ficha!;
+    final lugares = await ejecutarAccion(
+      context,
+      () => _api.lugares(f.conjuntoId),
+    );
+    if (lugares == null || !mounted) return;
+    final cambio = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            _CambiarLugarPage(ficha: f, lugares: lugares, api: _api),
+      ),
+    );
+    if (cambio == true) _cargar();
+  }
+
+  /// Una línea por medición: nombre del parámetro con su valor y unidad (no
+  /// el código interno) y de dónde vino la toma.
+  String _resumenMedicion(Map<String, dynamic> m) {
+    final valores = listaMapas(m['resultados'])
+        .map(
+          (r) =>
+              '${r['parametro']}${r['valor'] == null ? ':' : ''} ${resultadoVisible(r)}',
+        )
+        .join(' · ');
+    final origen = [
+      if (m['tareaId'] != null) 'Desde una tarea',
+      if (m['tardia'] == true) 'Registrada después',
+      if (m['sinConexion'] == true) 'Sin señal',
+    ];
+    return origen.isEmpty ? valores : '$valores\n${origen.join(' · ')}';
+  }
+
+  Widget _seccion(String titulo, List<Widget> hijos) => _tarjeta(
+    Padding(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -591,7 +808,7 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
                     children: [
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text('${p['nombre']} (${p['unidad']})'),
+                        title: Text(ParametroMedicion.fromJson(mapa(p)).titulo),
                         value: seleccion.containsKey((p['id'] as num).toInt()),
                         onChanged: (v) => set(
                           () => v == true
@@ -608,21 +825,33 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
                       if (seleccion.containsKey((p['id'] as num).toInt()))
                         Row(
                           children: [
-                            const Text('Cada '),
-                            SizedBox(
-                              width: 60,
-                              child: TextFormField(
-                                initialValue:
-                                    '${seleccion[(p['id'] as num).toInt()]!['frecuenciaHoras']}',
-                                keyboardType: TextInputType.number,
-                                onChanged: (v) =>
+                            Expanded(
+                              child: DropdownButton<int>(
+                                isExpanded: true,
+                                value:
                                     seleccion[(p['id'] as num)
-                                            .toInt()]!['frecuenciaHoras'] =
-                                        int.tryParse(v) ?? 24,
+                                            .toInt()]!['frecuenciaHoras']
+                                        as int,
+                                items: [
+                                  for (final h in {
+                                    ...frecuenciasToma.map((e) => e.$1),
+                                    seleccion[(p['id'] as num)
+                                            .toInt()]!['frecuenciaHoras']
+                                        as int,
+                                  })
+                                    DropdownMenuItem(
+                                      value: h,
+                                      child: Text(textoFrecuencia(h)),
+                                    ),
+                                ],
+                                onChanged: (v) => set(
+                                  () =>
+                                      seleccion[(p['id'] as num)
+                                              .toInt()]!['frecuenciaHoras'] =
+                                          v ?? 24,
+                                ),
                               ),
                             ),
-                            const Text(' horas'),
-                            const Spacer(),
                             const Text('Obligatorio'),
                             Switch(
                               value:
@@ -674,62 +903,82 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
   Future<void> _plantillaPreventivas() async {
     final sugeridas = await ejecutarAccion(context, _api.actividadesSugeridas);
     if (sugeridas == null || !mounted) return;
-    final elegidas = <String, String>{};
+    final elegidas = <String, _ProgramaActividad>{};
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
           title: const Text('Actividades preventivas'),
           content: SizedBox(
-            width: 440,
+            width: 460,
             child: ListView(
               shrinkWrap: true,
               children: [
                 const Text(
-                  'Elija las actividades y su frecuencia según el protocolo de CONTROL SAS.',
+                  'Elija las actividades y cada cuánto se hacen según el protocolo de CONTROL SAS. Las que van cada dos meses o más se crean en Preventivas del conjunto, que pide sus fechas.',
                   style: TextStyle(fontSize: 12),
                 ),
-                for (final a in sugeridas)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(a),
-                          value: elegidas.containsKey(a),
-                          onChanged: (v) => set(
-                            () => v == true
-                                ? elegidas[a] = 'SEMANAL'
-                                : elegidas.remove(a),
-                          ),
-                        ),
-                      ),
-                      if (elegidas.containsKey(a))
-                        DropdownButton<String>(
-                          value: elegidas[a],
-                          items:
-                              const [
-                                    'DIARIA',
-                                    'SEMANAL',
-                                    'QUINCENAL',
-                                    'MENSUAL',
-                                    'BIMESTRAL',
-                                    'TRIMESTRAL',
-                                    'SEMESTRAL',
-                                    'ANUAL',
-                                  ]
-                                  .map(
-                                    (f) => DropdownMenuItem(
-                                      value: f,
-                                      child: Text(etiquetaEstado(f)),
-                                    ),
-                                  )
-                                  .toList(),
-                          onChanged: (v) =>
-                              set(() => elegidas[a] = v ?? 'SEMANAL'),
-                        ),
-                    ],
+                for (final a in sugeridas) ...[
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(a),
+                    value: elegidas.containsKey(a),
+                    onChanged: (v) => set(
+                      () => v == true
+                          ? elegidas[a] = _ProgramaActividad()
+                          : elegidas.remove(a),
+                    ),
                   ),
+                  if (elegidas[a] case final p?)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12, bottom: 8),
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          DropdownButton<String>(
+                            value: p.frecuencia,
+                            items: [
+                              for (final f in _ProgramaActividad.frecuencias)
+                                DropdownMenuItem(
+                                  value: f,
+                                  child: Text(etiquetaEstado(f)),
+                                ),
+                            ],
+                            onChanged: (v) =>
+                                set(() => p.frecuencia = v ?? 'SEMANAL'),
+                          ),
+                          if (p.pideDiaSemana)
+                            DropdownButton<String>(
+                              value: p.diaSemana,
+                              items: [
+                                for (final (valor, texto)
+                                    in _ProgramaActividad.dias)
+                                  DropdownMenuItem(
+                                    value: valor,
+                                    child: Text(texto),
+                                  ),
+                              ],
+                              onChanged: (v) =>
+                                  set(() => p.diaSemana = v ?? 'LUNES'),
+                            ),
+                          if (p.frecuencia == 'MENSUAL')
+                            DropdownButton<int>(
+                              value: p.diaMes,
+                              items: [
+                                for (var d = 1; d <= 28; d++)
+                                  DropdownMenuItem(
+                                    value: d,
+                                    child: Text('Día $d'),
+                                  ),
+                              ],
+                              onChanged: (v) => set(() => p.diaMes = v ?? 1),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
               ],
             ),
           ),
@@ -752,7 +1001,7 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
     await _accion(
       () => _api.crearPreventivas(_id, [
         for (final e in elegidas.entries)
-          {'descripcion': e.key, 'frecuencia': e.value, 'duracionMinutos': 30},
+          {'descripcion': e.key, 'duracionMinutos': 30, ...e.value.toJson()},
       ]),
       'Creadas. Entran al cronograma cuando se genere y publique el borrador del mes.',
     );
@@ -907,4 +1156,158 @@ class _PiscinaDetallePageState extends State<PiscinaDetallePage> {
       ),
     );
   }
+}
+
+/// Mover la piscina a otro lugar del conjunto (p. ej. del lugar que se creaba
+/// solo al área real "Piscina").
+class _CambiarLugarPage extends StatefulWidget {
+  const _CambiarLugarPage({
+    required this.ficha,
+    required this.lugares,
+    required this.api,
+  });
+
+  final PiscinaFicha ficha;
+  final LugaresConjunto lugares;
+  final PiscinasApi api;
+
+  @override
+  State<_CambiarLugarPage> createState() => _CambiarLugarPageState();
+}
+
+class _CambiarLugarPageState extends State<_CambiarLugarPage> {
+  LugarElegido? _lugar;
+  late bool _mover = widget.ficha.datos['lugarAutomatico'] == true;
+  final _motivo = TextEditingController();
+  bool _guardando = false;
+
+  @override
+  void dispose() {
+    _motivo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _guardar() async {
+    final lugar = _lugar;
+    if (lugar == null) {
+      AppFeedback.showError(context, message: 'Elige el lugar nuevo.');
+      return;
+    }
+    if (!lugar.esNuevo &&
+        lugar.elementoId == widget.ficha.datos['elementoId']) {
+      AppFeedback.showError(
+        context,
+        message: 'La piscina ya está en ese lugar.',
+      );
+      return;
+    }
+    setState(() => _guardando = true);
+    try {
+      await widget.api.cambiarLugar(widget.ficha.id, {
+        ...lugar.toJson(),
+        'moverActividades': _mover,
+        'version': widget.ficha.version,
+        if (_motivo.text.trim().isNotEmpty) 'motivo': _motivo.text.trim(),
+      });
+      if (!mounted) return;
+      AppFeedback.showInfo(context, message: 'Lugar actualizado.');
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, message: AppError.messageOf(e));
+      }
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
+        title: Text('Lugar de ${widget.ficha.nombre}'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Ahora: ${widget.ficha.campo('lugar') ?? '—'}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          SelectorLugarPiscina(
+            lugares: widget.lugares,
+            elegido: _lugar,
+            piscinaActualId: widget.ficha.id,
+            onCambio: (l) => setState(() => _lugar = l),
+          ),
+          const SizedBox(height: 12),
+          Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: Colors.grey.shade300),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SwitchListTile(
+              value: _mover,
+              onChanged: (v) => setState(() => _mover = v),
+              title: const Text('Pasar también sus actividades'),
+              subtitle: const Text(
+                'Las preventivas activas y las tareas sin cerrar del lugar anterior pasan al nuevo. Lo ya cerrado se queda donde está.',
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _motivo,
+            decoration: InputDecoration(
+              labelText: 'Motivo (opcional)',
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _guardando ? null : _guardar,
+            child: Text(_guardando ? 'Guardando…' : 'Guardar lugar'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Frecuencia y día de una actividad preventiva de la piscina (las mismas
+/// reglas que Preventivas del conjunto).
+class _ProgramaActividad {
+  static const frecuencias = ['DIARIA', 'SEMANAL', 'QUINCENAL', 'MENSUAL'];
+  static const dias = [
+    ('LUNES', 'Lunes'),
+    ('MARTES', 'Martes'),
+    ('MIERCOLES', 'Miércoles'),
+    ('JUEVES', 'Jueves'),
+    ('VIERNES', 'Viernes'),
+    ('SABADO', 'Sábado'),
+    ('DOMINGO', 'Domingo'),
+  ];
+
+  String frecuencia = 'SEMANAL';
+  String diaSemana = 'LUNES';
+  int diaMes = 1;
+
+  bool get pideDiaSemana =>
+      frecuencia == 'SEMANAL' || frecuencia == 'QUINCENAL';
+
+  Map<String, dynamic> toJson() => {
+    'frecuencia': frecuencia,
+    if (pideDiaSemana) 'diaSemanaProgramado': diaSemana,
+    if (frecuencia == 'MENSUAL') 'diaMesProgramado': diaMes,
+  };
 }

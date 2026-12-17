@@ -22,7 +22,7 @@ import 'package:flutter_application_1/pages/solicitudes_web_page.dart';
 import 'package:flutter_application_1/pages/conjunto_orders_page.dart';
 import 'package:flutter_application_1/pages/comercial/comercial_page.dart';
 import 'package:flutter_application_1/pages/novedades/novedades_page.dart';
-import 'package:flutter_application_1/pages/piscinas/piscinas_page.dart';
+import 'package:flutter_application_1/pages/piscinas/piscinas_modulo_page.dart';
 import 'package:flutter_application_1/service/app_constants.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/logout.dart';
@@ -569,7 +569,7 @@ class _JefeOperacionesPageState extends State<JefeOperacionesPage> {
           _JefeTile('Piscinas', Icons.pool_outlined, Colors.lightBlue, () {
             Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const PiscinasPage()),
+              MaterialPageRoute(builder: (_) => PiscinasModuloPage(conjuntoId: nit)),
             );
           }),
         if (_can('cotizaciones.ver') || _can('ordenes_servicio.ver'))

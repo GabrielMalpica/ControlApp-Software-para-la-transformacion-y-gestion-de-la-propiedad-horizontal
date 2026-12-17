@@ -13,7 +13,11 @@ import '../service/evidencia_camara_service.dart';
 import 'ayuda_ubicacion.dart';
 import '../utils/pickers/selected_upload_file.dart';
 
+import 'package:flutter_application_1/model/piscina_models.dart';
+import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/app_feedback.dart';
+import 'package:flutter_application_1/service/offline/piscinas_sin_senal.dart';
+import 'package:flutter_application_1/widgets/piscinas/formulario_toma_parametros.dart';
 
 class CerrarTareaResult {
   final String accion;
@@ -25,11 +29,16 @@ class CerrarTareaResult {
   /// - Web: bytes
   final List<EvidenciaAdjunto> evidencias;
 
+  /// Toma de parámetros (tareas de piscina con el check): una entrada por
+  /// piscina, lista para el campo `tomaParametros` del cierre.
+  final List<Map<String, dynamic>>? tomaParametros;
+
   CerrarTareaResult({
     required this.accion,
     required this.insumosUsados,
     this.observaciones,
     this.evidencias = const [],
+    this.tomaParametros,
   });
 }
 
@@ -56,6 +65,117 @@ class _CerrarTareaSheetState extends State<CerrarTareaSheet> {
   /// filas para consumo
   final List<_ConsumoRow> _rows = [];
   final List<EvidenciaAdjunto> _evidencias = [];
+
+  // Toma de parámetros (tareas de piscina con el check).
+  List<CapturaTomaPiscina>? _capturasToma;
+  bool _cargandoToma = false;
+  String? _errorToma;
+  bool _erroresTomaVisibles = false;
+  bool _sinToma = false;
+
+  bool get _conToma =>
+      widget.tarea.requiereTomaParametros && _accion == 'COMPLETADA';
+
+  List<CapturaTomaPiscina> get _capturasPendientes =>
+      (_capturasToma ?? []).where((c) => !c.formulario.yaRegistrada).toList();
+
+  Future<void> _cargarToma() async {
+    setState(() {
+      _cargandoToma = true;
+      _errorToma = null;
+    });
+    try {
+      final lectura = await PiscinasSinSenal.instance.formularioToma(
+        widget.tarea.id,
+        widget.tarea.piscinasToma.map((p) => p.id).toList(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _capturasToma = lectura.datos.map(CapturaTomaPiscina.new).toList();
+        _sinToma = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _errorToma = AppError.messageOf(
+            e,
+            fallback: 'No se pudo cargar el formulario de la piscina.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _cargandoToma = false);
+    }
+  }
+
+  Widget _seccionToma() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.blue.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.blue.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.water_drop_outlined),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Parámetros de la piscina',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Esta tarea pide la toma de parámetros: cada parámetro se mide o se marca "No se pudo medir" con su motivo.',
+            style: TextStyle(fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          if (_cargandoToma)
+            const Center(child: CircularProgressIndicator())
+          else if (_capturasToma == null) ...[
+            Text(
+              _sinToma
+                  ? 'Se cerrará sin la toma: quedará pendiente para registrarla después.'
+                  : (_errorToma ?? 'No se pudo cargar el formulario.'),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _cargarToma,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reintentar'),
+                ),
+                if (!_sinToma)
+                  TextButton(
+                    onPressed: () => setState(() => _sinToma = true),
+                    child: const Text('Cerrar sin la toma'),
+                  ),
+              ],
+            ),
+          ] else if (_capturasPendientes.isEmpty)
+            const Text('La toma de esta tarea ya está registrada.')
+          else
+            FormularioTomaParametros(
+              capturas: _capturasPendientes,
+              mostrarErrores: _erroresTomaVisibles,
+              onCambio: () => setState(() {}),
+            ),
+        ],
+      ),
+    );
+  }
 
   bool get _esMovil =>
       defaultTargetPlatform == TargetPlatform.android ||
@@ -87,6 +207,7 @@ class _CerrarTareaSheetState extends State<CerrarTareaSheet> {
     super.initState();
     // Si hay inventario, arrancamos con una fila para facilitar
     if (widget.inventario.isNotEmpty) _rows.add(_ConsumoRow());
+    if (widget.tarea.requiereTomaParametros) _cargarToma();
     // La hora y el GPS de cada foto van en su marca de agua de auditoría.
     if (_puedeTomarFoto) EvidenciaCamara.precalentarUbicacion();
     if (_puedePegarImagen) {
@@ -373,6 +494,7 @@ class _CerrarTareaSheetState extends State<CerrarTareaSheet> {
                   ),
                 ),
               if (_requiereObservacionNoCompletada) const SizedBox(height: 12),
+              if (_conToma) _seccionToma(),
 
               Card(
                 elevation: 0,
@@ -687,6 +809,30 @@ class _CerrarTareaSheetState extends State<CerrarTareaSheet> {
                       );
                       return;
                     }
+                    List<Map<String, dynamic>>? toma;
+                    if (_conToma && !_sinToma) {
+                      if (_cargandoToma || _capturasToma == null) {
+                        AppFeedback.showFromSnackBar(
+                          context,
+                          const SnackBar(
+                            content: Text(
+                              'Falta la toma de parámetros de la piscina.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      final errores = erroresToma(_capturasPendientes);
+                      if (errores.isNotEmpty) {
+                        setState(() => _erroresTomaVisibles = true);
+                        AppFeedback.showFromSnackBar(
+                          context,
+                          SnackBar(content: Text(errores.first)),
+                        );
+                        return;
+                      }
+                      toma = tomaParaCierre(_capturasPendientes);
+                    }
                     Navigator.pop(
                       context,
                       CerrarTareaResult(
@@ -696,6 +842,7 @@ class _CerrarTareaSheetState extends State<CerrarTareaSheet> {
                             : _buildInsumosUsados(),
                         observaciones: observacion.isEmpty ? null : observacion,
                         evidencias: _evidencias, // ✅ listo para web+mobile
+                        tomaParametros: toma,
                       ),
                     );
                   },

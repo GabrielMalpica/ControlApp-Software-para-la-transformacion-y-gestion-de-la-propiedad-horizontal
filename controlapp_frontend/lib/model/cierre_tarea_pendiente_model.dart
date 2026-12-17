@@ -70,6 +70,11 @@ class CierreTareaPendiente {
   /// depender de la agenda guardada).
   final String? descripcionTarea;
 
+  /// Toma de parámetros de las tareas de piscina con el check (una entrada
+  /// por piscina: `{piscinaId, resultados, operacion?, ...}`). Viaja como el
+  /// campo `tomaParametros` del cierre.
+  final List<Map<String, dynamic>>? tomaParametros;
+
   final CierreSyncEstado estadoSync;
   final int intentos;
   final String? ultimoError;
@@ -90,6 +95,7 @@ class CierreTareaPendiente {
     this.observaciones,
     this.fechaCierreEstimada,
     this.descripcionTarea,
+    this.tomaParametros,
     this.estadoSync = CierreSyncEstado.pendiente,
     this.intentos = 0,
     this.ultimoError,
@@ -116,6 +122,7 @@ class CierreTareaPendiente {
       fechaCierreLocal: fechaCierreLocal,
       fechaCierreEstimada: fechaCierreEstimada,
       descripcionTarea: descripcionTarea,
+      tomaParametros: tomaParametros,
       evidencias: evidencias,
       creadoEn: creadoEn,
       estadoSync: estadoSync ?? this.estadoSync,
@@ -140,6 +147,7 @@ class CierreTareaPendiente {
     if (fechaCierreEstimada != null)
       'fechaCierreEstimada': fechaCierreEstimada!.toUtc().toIso8601String(),
     if (descripcionTarea != null) 'descripcionTarea': descripcionTarea,
+    if (tomaParametros != null) 'tomaParametros': tomaParametros,
     'evidencias': evidencias.map((e) => e.toJson()).toList(),
     'estadoSync': estadoSync.name,
     'intentos': intentos,
@@ -167,6 +175,9 @@ class CierreTareaPendiente {
         json['fechaCierreEstimada']?.toString() ?? '',
       ),
       descripcionTarea: json['descripcionTarea'] as String?,
+      tomaParametros: (json['tomaParametros'] as List?)
+          ?.map((e) => (e as Map).cast<String, dynamic>())
+          .toList(),
       evidencias: ((json['evidencias'] as List?) ?? const [])
           .map(
             (e) =>

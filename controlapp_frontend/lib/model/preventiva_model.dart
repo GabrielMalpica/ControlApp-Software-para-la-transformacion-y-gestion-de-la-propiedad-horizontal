@@ -155,6 +155,9 @@ class DefinicionPreventiva {
   final CategoriaResumen? categoria;
   final int? ordenEnCategoria;
 
+  /// Tarea de piscina: al cerrar sus tareas se pide la toma de parámetros.
+  final bool requiereTomaParametros;
+
   final String? diaSemanaProgramado;
   final List<String> diasSemanaProgramados;
   final int? diaMesProgramado;
@@ -207,6 +210,7 @@ class DefinicionPreventiva {
     this.categoriaId,
     this.categoria,
     this.ordenEnCategoria,
+    this.requiereTomaParametros = false,
     this.diaSemanaProgramado,
     this.diasSemanaProgramados = const [],
     this.diaMesProgramado,
@@ -270,12 +274,14 @@ class DefinicionPreventiva {
       categoriaId: _toInt(json['categoriaId']),
       categoria: CategoriaResumen.tryFromJson(json['categoria']),
       ordenEnCategoria: _toInt(json['ordenEnCategoria']),
+      requiereTomaParametros: json['requiereTomaParametros'] == true,
 
       // programación
       diaSemanaProgramado: json['diaSemanaProgramado']?.toString(),
-      diasSemanaProgramados: ((json['diasSemanaProgramados'] as List?) ?? const [])
-          .map((e) => e.toString())
-          .toList(),
+      diasSemanaProgramados:
+          ((json['diasSemanaProgramados'] as List?) ?? const [])
+              .map((e) => e.toString())
+              .toList(),
       diaMesProgramado: _toInt(json['diaMesProgramado']),
       fechasProgramadas: ((json['fechasProgramadasJson'] as List?) ?? const [])
           .map((e) => DateTime.tryParse(e.toString()))
@@ -432,6 +438,9 @@ class DefinicionPreventivaRequest {
 
   final bool? activo;
 
+  /// null lo deja como está (al editar).
+  final bool? requiereTomaParametros;
+
   DefinicionPreventivaRequest({
     required this.ubicacionId,
     required this.elementoId,
@@ -465,6 +474,7 @@ class DefinicionPreventivaRequest {
     this.operariosIds,
     this.necesidadesIds,
     this.activo,
+    this.requiereTomaParametros,
   });
 
   Map<String, dynamic> toJson() => {
@@ -522,5 +532,7 @@ class DefinicionPreventivaRequest {
     if (operariosIds != null) 'operariosIds': operariosIds,
     if (necesidadesIds != null) 'necesidadesIds': necesidadesIds,
     if (activo != null) 'activo': activo,
+    if (requiereTomaParametros != null)
+      'requiereTomaParametros': requiereTomaParametros,
   };
 }

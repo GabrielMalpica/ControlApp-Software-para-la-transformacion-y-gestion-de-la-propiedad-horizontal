@@ -167,6 +167,7 @@ class _SupervisorTareasPageState extends State<SupervisorTareasPage> {
         observaciones: res.observaciones,
         insumosUsados: res.insumosUsados,
         evidencias: res.evidencias,
+        tomaParametros: res.tomaParametros,
       );
 
       if (!mounted) return;

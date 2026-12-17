@@ -2,6 +2,8 @@ import { RequestHandler } from "express";
 import { z } from "zod";
 import { prisma } from "../db/prisma";
 import { SupervisorService } from "../services/SupervisorServices";
+import { TomaParametrosService } from "../services/piscinas/TomaParametrosService";
+import { actorDesdeRequest } from "./actorModulo";
 
 const IdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
@@ -149,6 +151,12 @@ export class SupervisorController {
           },
           files,
         );
+        const toma = await new TomaParametrosService(prisma).registrarDesdeCierre(
+          await actorDesdeRequest(req),
+          tareaId,
+          req.body.tomaParametros,
+          { accion: req.body.accion },
+        );
 
         const conjunto = (tarea.conjunto?.nombre ?? '').trim();
         const detalle = conjunto.length > 0
@@ -161,7 +169,7 @@ export class SupervisorController {
           ).toFixed(2)} s`,
         );
 
-        res.json({ ok: true });
+        res.json(toma ? { ok: true, tomaParametros: toma } : { ok: true });
         return;
       }
 
@@ -177,6 +185,12 @@ export class SupervisorController {
           evidenciasCaptura: req.body.evidenciasCaptura,
         },
         files,
+      );
+      const toma = await new TomaParametrosService(prisma).registrarDesdeCierre(
+        await actorDesdeRequest(req),
+        tareaId,
+        req.body.tomaParametros,
+        { accion: req.body.accion },
       );
 
       const tarea = await prisma.tarea.findUnique({
@@ -194,7 +208,7 @@ export class SupervisorController {
         ).toFixed(2)} s`,
       );
 
-      res.json({ ok: true });
+      res.json(toma ? { ok: true, tomaParametros: toma } : { ok: true });
     } catch (e) {
       next(e);
     }

@@ -20,6 +20,18 @@ class PiscinasApi {
   Future<Map<String, dynamic>> panel({String? conjuntoId}) async =>
       mapa(await _http.get('/panel', query: {'conjuntoId': conjuntoId}));
 
+  /// Tarjeta "Hoy" de cada piscina: semáforo, última toma y tomas del día.
+  Future<List<PiscinaHoy>> hoy({String? conjuntoId}) async => listaMapas(
+    mapa(
+      await _http.get('/hoy', query: {'conjuntoId': conjuntoId}),
+    )['piscinas'],
+  ).map(PiscinaHoy.fromJson).toList();
+
+  /// Conjuntos con sus piscinas y avisos (servicio sin piscina…).
+  Future<List<ConjuntoPiscinas>> conjuntos() async => listaMapas(
+    await _http.get('/conjuntos'),
+  ).map(ConjuntoPiscinas.fromJson).toList();
+
   Future<Map<String, dynamic>> indicadores({
     String? conjuntoId,
     DateTime? desde,
@@ -114,6 +126,51 @@ class PiscinasApi {
 
   Future<Map<String, dynamic>> formularioMedicionCrudo(int id) async =>
       mapa(await _http.get('/$id/formulario-medicion'));
+
+  /// Formulario de la toma de parámetros de una tarea (una entrada por
+  /// piscina del lugar de la tarea).
+  Future<Map<String, dynamic>> formularioTomaCrudo(int tareaId) async =>
+      mapa(await _http.get('/tareas/$tareaId/formulario-toma'));
+
+  /// Tareas con el check que quedaron sin su toma (cerradas sin medición o
+  /// vencidas sin cerrar).
+  Future<Map<String, dynamic>> tomasPendientes({
+    String? conjuntoId,
+    int? piscinaId,
+    DateTime? desde,
+    DateTime? hasta,
+  }) async => mapa(
+    await _http.get(
+      '/tomas-pendientes',
+      query: {
+        'conjuntoId': conjuntoId,
+        'piscinaId': piscinaId?.toString(),
+        'desde': desde?.toUtc().toIso8601String(),
+        'hasta': hasta?.toUtc().toIso8601String(),
+      },
+    ),
+  );
+
+  /// El gerente (o jefe o supervisor) registra una toma olvidada.
+  Future<Map<String, dynamic>> registrarTomaTardia(
+    Map<String, dynamic> datos,
+  ) async => mapa(await _http.post('/tomas-tardias', body: datos));
+
+  /// Árbol ubicación → zona → área del conjunto, marcando las piscinas.
+  Future<Map<String, dynamic>> lugaresConjunto(String nit) async =>
+      mapa(await _http.get('/conjuntos/${Uri.encodeComponent(nit)}/lugares'));
+
+  Future<LugaresConjunto> lugares(String nit) async =>
+      LugaresConjunto.fromJson(await lugaresConjunto(nit));
+
+  Future<Map<String, dynamic>> vistaPreviaVolumen(
+    Map<String, dynamic> datos,
+  ) async => mapa(await _http.post('/volumen/vista-previa', body: datos));
+
+  Future<Map<String, dynamic>> cambiarLugar(
+    int id,
+    Map<String, dynamic> datos,
+  ) async => mapa(await _http.post('/$id/lugar', body: datos));
 
   Future<(Map<String, dynamic>, List<ParametroMedicion>)> formularioMedicion(
     int id,
@@ -211,8 +268,44 @@ class PiscinasApi {
     return mapa(jsonDecode(cuerpo));
   }
 
-  Future<List<Map<String, dynamic>>> mediciones(int piscinaId) async =>
-      listaMapas(await _http.get('/$piscinaId/mediciones'));
+  Future<List<Map<String, dynamic>>> mediciones(
+    int piscinaId, {
+    DateTime? desde,
+    DateTime? hasta,
+  }) async => listaMapas(
+    await _http.get(
+      '/$piscinaId/mediciones',
+      query: {
+        'desde': desde?.toUtc().toIso8601String(),
+        'hasta': hasta?.toUtc().toIso8601String(),
+      },
+    ),
+  );
+
+  /// Panel de una piscina: calidad del agua, alertas, químicos con
+  /// existencias bajas y últimas mediciones.
+  Future<ResumenPiscina> resumen(int piscinaId) async =>
+      ResumenPiscina.fromJson(mapa(await _http.get('/$piscinaId/resumen')));
+
+  /// Corrige una medición mal anotada: la original queda anulada y se
+  /// registra otra con la misma fecha, tarea y persona que midió.
+  Future<Map<String, dynamic>> corregirMedicion(
+    int medicionId, {
+    required String motivo,
+    required List<LecturaCaptura> lecturas,
+    Map<String, dynamic>? operacion,
+    String? observaciones,
+  }) async => mapa(
+    await _http.post(
+      '/mediciones/$medicionId/corregir',
+      body: {
+        'motivo': motivo,
+        'resultados': lecturas.map((l) => l.toJson()).toList(),
+        'operacion': operacion,
+        'observaciones': observaciones ?? '',
+      },
+    ),
+  );
 
   Future<void> anularMedicion(int medicionId, String motivo) =>
       _http.post('/mediciones/$medicionId/anular', body: {'motivo': motivo});
@@ -340,6 +433,71 @@ class PiscinasApi {
       mapa(await _http.get('/cliente/piscinas/$id'));
 
   /// De una piscina ([piscinaId]) o consolidado de un conjunto ([conjuntoId]).
+  // Reportes: cobertura de tomas, tendencias, libro de registro y cartel.
+
+  /// Calendario de cumplimiento del mes ("AAAA-MM") por piscina y día.
+  Future<CalendarioPiscinas> calendario({
+    required String mes,
+    String? conjuntoId,
+    int? piscinaId,
+  }) async => CalendarioPiscinas.fromJson(
+    mapa(
+      await _http.get(
+        '/reportes/calendario',
+        query: {
+          'mes': mes,
+          'conjuntoId': conjuntoId,
+          'piscinaId': piscinaId?.toString(),
+        },
+      ),
+    ),
+  );
+
+  /// Valores de cada parámetro del mes con el rango con que se evaluaron.
+  /// Por [mes] ("2026-12") o por fechas (hasta 93 días).
+  Future<List<SerieParametro>> tendencia({
+    required int piscinaId,
+    String? mes,
+    DateTime? desde,
+    DateTime? hasta,
+    int? parametroId,
+  }) async => listaMapas(
+    mapa(
+      await _http.get(
+        '/reportes/tendencia',
+        query: {
+          'piscinaId': '$piscinaId',
+          'mes': mes,
+          'desde': desde?.toUtc().toIso8601String(),
+          'hasta': hasta?.toUtc().toIso8601String(),
+          'parametroId': parametroId?.toString(),
+        },
+      ),
+    )['series'],
+  ).map(SerieParametro.fromJson).toList();
+
+  /// Libro de registro del mes (`pdf` o `xlsx`). El del administrador va sin
+  /// quién midió, observaciones internas ni químicos.
+  Future<Uint8List> libro(
+    int piscinaId, {
+    required String mes,
+    String formato = 'pdf',
+    bool cliente = false,
+  }) => _http.pdf(
+    '${cliente ? '/cliente/piscinas' : ''}/$piscinaId/libro?${Uri(queryParameters: {'mes': mes, 'formato': formato}).query}',
+    fallback: 'No se pudo descargar el libro.',
+  );
+
+  /// Cartel del mes para publicar en un lugar visible.
+  Future<Uint8List> cartel(
+    int piscinaId, {
+    required String mes,
+    bool cliente = false,
+  }) => _http.pdf(
+    '${cliente ? '/cliente/piscinas' : ''}/$piscinaId/cartel?${Uri(queryParameters: {'mes': mes}).query}',
+    fallback: 'No se pudo descargar el cartel.',
+  );
+
   Future<Uint8List> clienteInforme({
     required int anio,
     required int mes,

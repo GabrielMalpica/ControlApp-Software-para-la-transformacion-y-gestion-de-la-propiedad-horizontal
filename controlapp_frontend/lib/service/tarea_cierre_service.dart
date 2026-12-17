@@ -127,6 +127,7 @@ class TareaCierreService {
     String? observaciones,
     List<Map<String, num>> insumosUsados = const [],
     List<EvidenciaAdjunto> evidencias = const [],
+    List<Map<String, dynamic>>? tomaParametros,
   }) async {
     final motivo = motivoNoPuedeCerrar(
       rol: rol,
@@ -151,6 +152,7 @@ class TareaCierreService {
           observaciones: observaciones,
           insumosUsados: insumosUsados,
           evidencias: evidencias,
+          tomaParametros: tomaParametros,
         );
       case 'gerente':
         try {
@@ -160,6 +162,7 @@ class TareaCierreService {
             observaciones: observaciones,
             insumosUsados: insumosUsados,
             evidencias: evidencias,
+            tomaParametros: tomaParametros,
           );
           return CierreTareaResultado.enviadoAlServidor;
         } catch (e) {
@@ -171,6 +174,7 @@ class TareaCierreService {
           observaciones: observaciones,
           insumosUsados: insumosUsados,
           evidencias: evidencias,
+          tomaParametros: tomaParametros,
         );
         return CierreTareaResultado.enviadoAlServidor;
       case 'jefe_operaciones':
@@ -181,6 +185,7 @@ class TareaCierreService {
             observaciones: observaciones,
             insumosUsados: insumosUsados,
             evidencias: evidencias,
+            tomaParametros: tomaParametros,
           );
           return CierreTareaResultado.enviadoAlServidor;
         } catch (e) {
@@ -192,6 +197,7 @@ class TareaCierreService {
           observaciones: observaciones,
           insumosUsados: insumosUsados,
           evidencias: evidencias,
+          tomaParametros: tomaParametros,
         );
         return CierreTareaResultado.enviadoAlServidor;
       case 'supervisor':
@@ -202,6 +208,7 @@ class TareaCierreService {
           observaciones: observaciones,
           insumosUsados: insumosUsados,
           evidencias: evidencias,
+          tomaParametros: tomaParametros,
         );
         return CierreTareaResultado.enviadoAlServidor;
       default:
@@ -225,6 +232,7 @@ class TareaCierreService {
     required String? observaciones,
     required List<Map<String, num>> insumosUsados,
     required List<EvidenciaAdjunto> evidencias,
+    List<Map<String, dynamic>>? tomaParametros,
   }) async {
     final clienteCierreId = generarUuidV4();
     final fechaCierre = DateTime.now();
@@ -246,6 +254,7 @@ class TareaCierreService {
         evidencias: evidencias,
         clienteCierreId: clienteCierreId,
         fechaFinalizarTarea: fechaCierre,
+        tomaParametros: tomaParametros,
       );
       return CierreTareaResultado.enviadoAlServidor;
     } catch (e) {
@@ -270,6 +279,7 @@ class TareaCierreService {
           fechaCierreLocal: fechaCierre,
           fechaCierreEstimada: fechaEstimada,
           descripcionTarea: tarea.descripcion,
+          tomaParametros: tomaParametros,
           evidencias: evidenciasPersistidas,
           creadoEn: fechaCierre,
         ),

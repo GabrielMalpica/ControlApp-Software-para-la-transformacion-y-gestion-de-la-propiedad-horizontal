@@ -9,6 +9,7 @@ import {
 } from "../utils/elementoHierarchy";
 import type { ActorAuditoria } from "../model/Auditoria";
 import { AuditoriaService } from "./AuditoriaService";
+import { noEncontrado } from "../aplicacion/contexto";
 
 // DTOs locales
 const AsignarOperarioDTO = z.object({
@@ -78,6 +79,19 @@ export class ConjuntoService {
   }
 
   async agregarStock(payload: unknown) {
+    // Solo entra al inventario un insumo del catálogo de la empresa del
+    // conjunto (conjuntoId "") o uno personalizado de este mismo conjunto.
+    const { insumoId } = z
+      .object({ insumoId: z.number().int().positive() })
+      .passthrough()
+      .parse(payload);
+    const empresaId = await this.empresaIdDelConjunto();
+    const insumo = await this.prisma.insumo.findFirst({
+      where: { id: insumoId, empresaId, conjuntoId: { in: ["", this.conjuntoId] } },
+      select: { id: true },
+    });
+    if (!insumo) throw noEncontrado("Insumo no encontrado.");
+
     const inventarioId = await this.getOrCreateInventarioId();
     const invService = new InventarioService(this.prisma, inventarioId, this.actor);
     return invService.agregarStock(payload);

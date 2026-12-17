@@ -13,6 +13,7 @@ import '../service/theme.dart';
 
 import 'package:flutter_application_1/service/app_feedback.dart';
 import 'package:flutter_application_1/widgets/skeleton.dart';
+import 'package:flutter_application_1/widgets/piscinas/switch_toma_parametros.dart';
 
 class EditarTareaPage extends StatefulWidget {
   final String nit; // NIT del conjunto
@@ -48,6 +49,9 @@ class _EditarTareaPageState extends State<EditarTareaPage> {
 
   List<Elemento> _elementos = [];
   Elemento? _elementoSeleccionado;
+
+  /// Tarea de piscina: al cerrarla se pide la toma de parámetros.
+  late bool _requiereToma = widget.tarea.requiereTomaParametros;
 
   // Operarios del conjunto
   List<Usuario> _operarios = [];
@@ -303,6 +307,7 @@ class _EditarTareaPageState extends State<EditarTareaPage> {
         observaciones: _observacionesCtrl.text.trim().isEmpty
             ? null
             : _observacionesCtrl.text.trim(),
+        requiereTomaParametros: _requiereToma,
       );
 
       final resp = await editarTareaConRecursos(
@@ -313,7 +318,10 @@ class _EditarTareaPageState extends State<EditarTareaPage> {
       );
       if (!mounted || resp == null) return;
       if (resp['ok'] == false) {
-        throw ApiException.fromMap(resp, fallback: 'No se pudo actualizar la tarea.');
+        throw ApiException.fromMap(
+          resp,
+          fallback: 'No se pudo actualizar la tarea.',
+        );
       }
       AppFeedback.showFromSnackBar(
         context,
@@ -428,6 +436,12 @@ class _EditarTareaPageState extends State<EditarTareaPage> {
                   setState(() => _elementoSeleccionado = el);
                 },
                 validator: (v) => v == null ? 'Seleccione un area final' : null,
+              ),
+              SwitchTomaParametros(
+                conjuntoId: widget.nit,
+                elementoId: _elementoSeleccionado?.id,
+                value: _requiereToma,
+                onChanged: (v) => setState(() => _requiereToma = v),
               ),
               const SizedBox(height: 24),
 

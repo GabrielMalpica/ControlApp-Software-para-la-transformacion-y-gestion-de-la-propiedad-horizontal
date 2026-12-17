@@ -34,7 +34,7 @@ import 'comercial/comercial_page.dart';
 import 'novedades/novedades_page.dart';
 import 'expedientes/expedientes_page.dart';
 import 'piscinas/mis_piscinas_page.dart';
-import 'piscinas/piscinas_page.dart';
+import 'piscinas/piscinas_modulo_page.dart';
 import '../service/app_constants.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 
@@ -458,7 +458,7 @@ class _SupervisorPageState extends State<SupervisorPage> {
             Icons.pool_outlined,
             Colors.lightBlue,
             () {
-              _go(const PiscinasPage());
+              _go(const PiscinasModuloPage());
             },
           ),
         if (!_can('piscinas.ver') && _can('piscinas.medir'))

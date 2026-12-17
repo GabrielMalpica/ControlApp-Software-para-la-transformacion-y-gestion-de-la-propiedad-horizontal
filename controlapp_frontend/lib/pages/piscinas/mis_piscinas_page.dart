@@ -4,7 +4,9 @@ import 'package:flutter_application_1/model/piscina_models.dart';
 import 'package:flutter_application_1/pages/piscinas/registrar_medicion_page.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/offline/piscinas_sin_senal.dart';
+import 'package:flutter_application_1/service/theme.dart';
 import 'package:flutter_application_1/widgets/modulos/modulos_ui.dart';
+import 'package:flutter_application_1/widgets/piscinas/formulario_toma_parametros.dart';
 import 'package:flutter_application_1/widgets/pendientes_envio_banner.dart';
 
 /// Piscinas asignadas al trabajador (o de los conjuntos donde trabaja), con lo
@@ -65,7 +67,12 @@ class _MisPiscinasPageState extends State<MisPiscinasPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Mis piscinas')),
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Mis piscinas'),
+      ),
       body: RefreshIndicator(
         onRefresh: _cargar,
         child: CargaModulo(
@@ -73,16 +80,18 @@ class _MisPiscinasPageState extends State<MisPiscinasPage> {
           error: _error,
           onReintentar: _cargar,
           child: ListView(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
             children: [
               const PendientesEnvioBanner(padding: EdgeInsets.only(bottom: 12)),
               if (_copiaDel != null)
-                Card(
-                  color: const Color(0xFFFFF8DB),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(PiscinasSinSenal.avisoCopia(_copiaDel!)),
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8DB),
+                    borderRadius: BorderRadius.circular(12),
                   ),
+                  child: Text(PiscinasSinSenal.avisoCopia(_copiaDel!)),
                 ),
               if (_piscinas.isEmpty)
                 const Padding(
@@ -105,7 +114,13 @@ class _MisPiscinasPageState extends State<MisPiscinasPage> {
       'RESTRINGIDA',
       'CERRADA_TEMPORALMENTE',
     ].contains(p.estadoOperativo);
-    return Card(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -113,7 +128,15 @@ class _MisPiscinasPageState extends State<MisPiscinasPage> {
           children: [
             Row(
               children: [
-                const Icon(Icons.pool, size: 28),
+                CircleAvatar(
+                  backgroundColor: const Color(
+                    0xFF0C4A6E,
+                  ).withValues(alpha: 0.12),
+                  child: Icon(
+                    p.tipo == 'JACUZZI' ? Icons.hot_tub : Icons.pool,
+                    color: const Color(0xFF0C4A6E),
+                  ),
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -126,7 +149,12 @@ class _MisPiscinasPageState extends State<MisPiscinasPage> {
                           fontSize: 17,
                         ),
                       ),
-                      Text(p.conjuntoNombre),
+                      Text(
+                        p.lugar == null
+                            ? p.conjuntoNombre
+                            : '${p.conjuntoNombre} · ${p.lugar}',
+                        style: const TextStyle(color: AppTheme.textMuted),
+                      ),
                     ],
                   ),
                 ),
@@ -142,25 +170,32 @@ class _MisPiscinasPageState extends State<MisPiscinasPage> {
               runSpacing: 6,
               children: [
                 if (p.medicionesPendientes > 0)
-                  SemaforoChip(
-                    'AMARILLO',
-                    texto:
-                        '${p.medicionesPendientes} medición(es) pendiente(s)',
+                  PildoraToma(
+                    texto: cuantos(
+                      p.medicionesPendientes,
+                      'medición pendiente',
+                      'mediciones pendientes',
+                    ),
+                    color: const Color(0xFFB7791F),
                   ),
                 if (p.alertasRojas > 0)
-                  SemaforoChip(
-                    'ROJO',
-                    texto: '${p.alertasRojas} alerta(s) crítica(s)',
+                  PildoraToma(
+                    texto: cuantos(
+                      p.alertasRojas,
+                      'alerta crítica',
+                      'alertas críticas',
+                    ),
+                    color: AppTheme.red,
                   ),
                 if (p.alertasAmarillas > 0)
-                  SemaforoChip(
-                    'AMARILLO',
-                    texto: '${p.alertasAmarillas} alerta(s)',
+                  PildoraToma(
+                    texto: cuantos(p.alertasAmarillas, 'alerta', 'alertas'),
+                    color: const Color(0xFFB7791F),
                   ),
                 if (p.medicionesPendientes == 0 &&
                     p.alertasRojas == 0 &&
                     p.alertasAmarillas == 0)
-                  const SemaforoChip('VERDE', texto: 'Al día'),
+                  const PildoraToma(texto: 'Al día', color: AppTheme.green),
               ],
             ),
             if (restringida)
@@ -182,8 +217,8 @@ class _MisPiscinasPageState extends State<MisPiscinasPage> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Las correcciones con su dosis autorizada aparecen en "Mis actividades".',
-              style: TextStyle(fontSize: 12),
+              'La toma diaria se llena al cerrar la actividad "Toma de parámetros". Las correcciones con su dosis autorizada aparecen en "Mis actividades".',
+              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
             ),
           ],
         ),

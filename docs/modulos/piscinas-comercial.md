@@ -11,7 +11,9 @@ Este documento es el **primer entregable (A–K)** del documento maestro: diagn�
 Fuentes revisadas:
 - Todo el código: el esquema Prisma (3.229 líneas, 87 modelos, 90 migraciones), los servicios y la seguridad del backend, y el frontend Flutter (363 archivos) con sus docs.
 - El ZIP `Downloads\control_cotizaciones_v02.zip`, leído completo.
-- La app de referencia de piscinas **no se pudo revisar**: pide iniciar sesión con ChatGPT. Se usa la descripción funcional del documento.
+- La app de referencia de piscinas **no se pudo revisar** al principio: pide iniciar sesión con ChatGPT. Se usó la descripción funcional del documento.
+- **2026-12-14**: con la sesión del usuario se revisó en **solo lectura** (sin enviar formularios ni copiar datos de sus clientes). De ahí salen la tarjeta "Hoy" por piscina con "Pendiente hoy", el cumplimiento aparte de las desviaciones ("registrar no es lo mismo que cumplir": un control previsto por momento y día, repetir una medición no suma), el calendario de días evaluados y faltantes, y el aviso del conjunto con el servicio de piscina y sin piscina. Lo que se hizo con eso (piscina ligada a su lugar, check "Requiere toma de parámetros", tomas registradas después, reportes, libro del art. 16 de la Res. 234 de 2026 y cartel, MCP en bloque) está en [`../piscinas.md`](../piscinas.md).
+- **2026-12-16**: segunda revisión, también en **solo lectura**, con una foto del panel que envió el usuario. De ahí salen el menú lateral, el panel por piscina, "Qué se creará al guardar", los pasos de cada corrección y la corrección de mediciones con el lápiz. Ver "Panel de la piscina" en [`../piscinas.md`](../piscinas.md).
 
 Decisiones tomadas:
 1. Las órdenes de servicio de particulares (Control Hogar) se ejecutan en una **sede técnica**: un conjunto marcado "Servicios a particulares", donde cada dirección de cliente es una Ubicación.
@@ -353,7 +355,8 @@ Al final de cada fase hay un punto de revisión contigo, con una demostración e
   - Lista de piscinas por cliente con medidas y volumen confirmado.
   - Laboratorios.
   - Quién autoriza tratamientos críticos y reaperturas.
-  - Acceso o exportación de la app "Control Piscinas".
+  - ~~Acceso o exportación de la app "Control Piscinas"~~: revisada en solo lectura el 2026-12-14 (no se importan sus datos).
+  - Los parámetros y rangos con su fuente: el módulo ya no trae nada precargado y la empresa los crea desde "Configurar parámetros".
 - **Comercial:**
   - Tratamientos tributarios y política de AIU validados por el contador (incluida la base del IVA).
   - Vigencia por defecto: ¿se confirman 15 días?

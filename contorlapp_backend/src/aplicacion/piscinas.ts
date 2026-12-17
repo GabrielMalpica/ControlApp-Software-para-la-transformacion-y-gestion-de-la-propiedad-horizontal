@@ -7,6 +7,9 @@
 // valida una regla sanitaria pasa por la aprobación del gerente en ControlApp.
 // Lo que el MCP no hace aquí: informes PDF, fotos y soportes de laboratorio,
 // quitar incompatibilidades (afloja una regla de seguridad).
+// Tomas de parámetros de las tareas marcadas: `tomas_pendientes` lista lo que
+// falta y `registrar_toma_parametros` lo completa en bloque (como la toma
+// tardía de la app: queda "registrada después", con quién midió y por qué).
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 
@@ -14,8 +17,10 @@ import {
   AprobarTratamientoDTO,
   CambiarActivoPiscinaDTO,
   CambiarEstadoPiscinaDTO,
+  CambiarLugarPiscinaDTO,
   ConfigParametrosDTO,
   ConfirmarVolumenDTO,
+  CorregirMedicionDTO,
   CrearPiscinaDTO,
   EditarParametroAguaDTO,
   EditarPiscinaDTO,
@@ -31,12 +36,16 @@ import {
   RangoParametroDTO,
   RevisarLaboratorioDTO,
   SolicitudQuimicosDTO,
+  TomaTardiaDTO,
   VerificarTratamientoDTO,
 } from "../model/Piscinas";
+import { DefinicionTareaPreventivaService } from "../services/DefinicionTareaPreventivaService";
 import { CatalogoPiscinasService } from "../services/piscinas/CatalogoPiscinasService";
 import { MotorPiscinasService } from "../services/piscinas/MotorPiscinasService";
 import { PanelPiscinasService } from "../services/piscinas/PanelPiscinasService";
 import { ACTIVIDADES_PREVENTIVAS_SUGERIDAS, PiscinaService } from "../services/piscinas/PiscinaService";
+import { ResumenPiscinaService } from "../services/piscinas/ResumenPiscinaService";
+import { TomaParametrosService } from "../services/piscinas/TomaParametrosService";
 import {
   actorDeContexto,
   aliasDeLote,
@@ -48,7 +57,7 @@ import {
   type CatalogoAcciones,
   type ContextoLoteAcciones,
 } from "./accionesLote";
-import { errorAplicacion, noEncontrado, type ContextoAccion } from "./contexto";
+import { actorAuditoria, errorAplicacion, noEncontrado, type ContextoAccion } from "./contexto";
 import { asegurarPermiso } from "./politicas";
 
 function servicios(lote: ContextoLoteAcciones) {
@@ -57,7 +66,13 @@ function servicios(lote: ContextoLoteAcciones) {
     catalogo: lote.servicio("catalogo", (p) => new CatalogoPiscinasService(p)),
     motor: lote.servicio("motor", (p) => new MotorPiscinasService(p)),
     panel: lote.servicio("panel", (p) => new PanelPiscinasService(p)),
+    tomas: lote.servicio("tomas", (p) => new TomaParametrosService(p)),
   };
+}
+
+/** Fecha y hora de Colombia para las descripciones ("2026-12-14 08:30"). */
+function horaColombia(fecha: Date): string {
+  return new Date(fecha.getTime() - 5 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
 }
 
 async function etiquetaPiscina(prisma: PrismaClient, empresaId: string, id: number) {
@@ -157,6 +172,25 @@ export const ESQUEMAS_CONFIG_PISCINAS = [
     .strict(),
   CambiarActivoPiscinaDTO.extend({ ...accion("cambiar_activo"), ...idPiscina }),
   PlantillaPreventivasDTO.extend({ ...accion("crear_preventivas"), ...idPiscina }),
+  z
+    .object({
+      ...camposDe(CambiarLugarPiscinaDTO, "version"),
+      ...accion("cambiar_lugar"),
+      ...idPiscina,
+      version: z.number().int().positive().optional().describe("Versión de control que leíste; si falta se usa la actual."),
+    })
+    .strict(),
+  z
+    .object({
+      ...accion("marcar_toma_preventiva"),
+      preventivaId: z
+        .number()
+        .int()
+        .positive()
+        .describe("Preventiva que ya existe (consultar_piscinas que=\"piscina\" → preventivas, o listar_preventivas)."),
+      requiereTomaParametros: z.boolean().describe("true: al cerrar sus tareas se pide la toma de parámetros de la piscina."),
+    })
+    .strict(),
 ] as const;
 
 export const ESQUEMAS_OPERACION_PISCINAS = [
@@ -179,7 +213,62 @@ export const ESQUEMAS_OPERACION_PISCINAS = [
         .max(60),
     })
     .strict(),
+  z
+    .object({
+      ...camposDe(TomaTardiaDTO, "tareaId", "piscinaId", "resultados", "cerrarTarea", "insumosUsados"),
+      ...accion("registrar_toma_parametros"),
+      tareaId: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe("Tarea marcada \"Requiere toma de parámetros\" (de consultar_piscinas que=\"tomas_pendientes\"). Sin tarea, es una toma suelta registrada después."),
+      ...idPiscina,
+      resultados: z
+        .array(
+          z
+            .object({
+              parametroId: idOAlias,
+              estadoDato: z.enum(["MEDIDO", "NO_MEDIDO", "INVALIDO"]),
+              valor: z.number().finite().min(0).optional().nullable(),
+              motivo: z.string().trim().max(300).optional().describe("Por qué no se pudo medir (obligatorio si no es MEDIDO)."),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(60),
+      cerrarTarea: z.boolean().default(true).describe("Si la tarea sigue abierta, cerrarla como completada (por defecto sí)."),
+      insumosUsados: z
+        .array(z.object({ insumoId: idOAlias, cantidad: z.number().finite().positive() }).strict())
+        .max(30)
+        .optional()
+        .describe(
+          "Químicos usados ese día, en la unidad del insumo (insumoId de que=\"productos\"). Se descuentan del inventario del conjunto al cerrar la tarea; si la tarea ya estaba cerrada no se aceptan aquí.",
+        ),
+    })
+    .strict(),
   z.object({ ...accion("anular_medicion"), medicionId: z.number().int().positive(), motivo }).strict(),
+  z
+    .object({
+      ...camposDe(CorregirMedicionDTO, "resultados"),
+      ...accion("corregir_medicion"),
+      medicionId: z.number().int().positive().describe("Medición mal anotada, de que=\"mediciones\" o que=\"resumen\"."),
+      resultados: z
+        .array(
+          z
+            .object({
+              parametroId: idOAlias,
+              estadoDato: z.enum(["MEDIDO", "NO_MEDIDO", "INVALIDO"]),
+              valor: z.number().finite().min(0).optional().nullable(),
+              motivo: z.string().trim().max(300).optional().describe("Por qué no se pudo medir (obligatorio si no es MEDIDO)."),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(60)
+        .describe("Todos los parámetros como debieron quedar, no solo el que cambia."),
+    })
+    .strict(),
   z.object({ ...accion("recalcular_alerta"), alertaId: z.number().int().positive() }).strict(),
   z.object({ ...accion("descartar_alerta"), alertaId: z.number().int().positive(), motivo }).strict(),
   AprobarTratamientoDTO.extend({ ...accion("aprobar_tratamiento"), tratamientoId: z.number().int().positive() }),
@@ -326,10 +415,12 @@ const ACCIONES_CONFIG: CatalogoAcciones = {
       const conjunto = await lote.prisma.conjunto.findFirst({ where: { nit: dto.conjuntoId, empresaId: lote.actor.empresaId }, select: { nombre: true } });
       const r = await servicios(lote).fichas.crear(lote.actor, dto);
       const volumen = r.piscina.volumenEstimadoM3 ? `, volumen estimado ${r.piscina.volumenEstimadoM3} m³ (falta confirmarlo)` : ", sin volumen calculado";
+      // El lugar por su ruta de nombres (nunca por ids: pudo crearse en este lote).
+      const lugar = (r.piscina as { lugar?: string }).lugar;
       return {
         id: r.piscina.id,
         conjuntoId: dto.conjuntoId,
-        descripcion: `Crear la ${dto.tipo.toLowerCase().replace(/_/g, " ")} "${dto.nombre}" en ${conjunto?.nombre ?? dto.conjuntoId}${volumen}${dto.operariosIds?.length ? `, ${dto.operariosIds.length} trabajador(es)` : ""}.`,
+        descripcion: `Crear la ${dto.tipo.toLowerCase().replace(/_/g, " ")} "${dto.nombre}" en ${conjunto?.nombre ?? dto.conjuntoId}${lugar ? `, lugar ${dto.lugar ? "(se crea lo que falte) " : ""}"${lugar}"` : ""}${volumen}${dto.operariosIds?.length ? `, ${dto.operariosIds.length} trabajador(es)` : ""}.`,
         resultado: { advertencias: r.advertencias },
       };
     },
@@ -394,7 +485,44 @@ const ACCIONES_CONFIG: CatalogoAcciones = {
       return {
         id: piscinaId,
         conjuntoId: p.conjuntoId,
-        descripcion: `Crear ${dto.actividades.length} preventiva(s) para ${p.texto}: ${dto.actividades.map((a) => `${a.descripcion} (${a.frecuencia.toLowerCase()})`).join("; ")}. Entran al cronograma con el próximo borrador.`,
+        descripcion: `Crear ${dto.actividades.length} preventiva(s) para ${p.texto}: ${dto.actividades.map((a) => `${a.descripcion} (${a.frecuencia.toLowerCase()}${a.requiereTomaParametros ? ", pide toma de parámetros" : ""})`).join("; ")}. Entran al cronograma con el próximo borrador.`,
+      };
+    },
+  },
+  marcar_toma_preventiva: {
+    titulo: "Marcar si una preventiva pide toma de parámetros",
+    permisos: ["piscinas.gestionar"],
+    ejecutar: async (lote, d) => {
+      const def = await lote.prisma.definicionTareaPreventiva.findFirst({
+        where: { id: d.preventivaId, conjunto: { empresaId: lote.actor.empresaId } },
+        select: { conjuntoId: true, descripcion: true, conjunto: { select: { nombre: true } } },
+      });
+      if (!def) throw noEncontrado("Preventiva no encontrada.");
+      // Mismo camino que editar la preventiva en la app: valida que el lugar
+      // tenga piscina y lleva el check a sus tareas abiertas.
+      await lote
+        .servicio("preventivas", (p) => new DefinicionTareaPreventivaService(p, actorAuditoria(lote.ctx)))
+        .actualizar(def.conjuntoId, d.preventivaId, { requiereTomaParametros: d.requiereTomaParametros });
+      return {
+        id: d.preventivaId,
+        conjuntoId: def.conjuntoId,
+        descripcion: `${d.requiereTomaParametros ? "Pedir" : "Dejar de pedir"} la toma de parámetros al cerrar "${def.descripcion}" (${def.conjunto.nombre}) y sus tareas abiertas.`,
+      };
+    },
+  },
+  cambiar_lugar: {
+    titulo: "Cambiar el lugar de la piscina",
+    permisos: ["piscinas.gestionar"],
+    ejecutar: async (lote, d) => {
+      const { piscinaId, version, ...resto } = d;
+      const p = await etiquetaPiscina(lote.prisma, lote.actor.empresaId, piscinaId);
+      const dto = CambiarLugarPiscinaDTO.parse({ ...resto, version: version ?? p.version });
+      const r = await servicios(lote).fichas.cambiarLugar(lote.actor, piscinaId, dto);
+      const movidas = r.preventivasMovidas || r.tareasMovidas ? `; pasan ${r.preventivasMovidas} preventiva(s) y ${r.tareasMovidas} tarea(s) abiertas` : "";
+      return {
+        id: piscinaId,
+        conjuntoId: p.conjuntoId,
+        descripcion: `Ubicar ${p.texto} en "${(r.piscina as { lugar?: string }).lugar ?? "el lugar elegido"}"${movidas}${r.lugarAnteriorBorrado ? "; se borra el lugar automático que quedó vacío" : ""}.`,
       };
     },
   },
@@ -422,6 +550,51 @@ const ACCIONES_OPERACION: CatalogoAcciones = {
       };
     },
   },
+  registrar_toma_parametros: {
+    titulo: "Registrar la toma de parámetros de una tarea (después)",
+    permisos: ["piscinas.medir"],
+    // Igual que una medición: cambia el estado sanitario y la cobertura.
+    sensible: () => true,
+    ejecutar: async (lote, d) => {
+      const { cerrarTarea, ...resto } = d;
+      const p = await etiquetaPiscina(lote.prisma, lote.actor.empresaId, d.piscinaId);
+      const codigos = await codigosDeParametros(
+        lote.prisma,
+        lote.actor.empresaId,
+        (d.resultados as Array<{ parametroId: number }>).map((r) => r.parametroId),
+      );
+      const r = (await servicios(lote).tomas.registrarTomaTardia(lote.actor, { ...resto, cerrarTarea: cerrarTarea ?? true })) as {
+        medicion: { id: number };
+        alertasAbiertas?: unknown[];
+        tareaCerrada: boolean;
+      };
+      const dto = TomaTardiaDTO.parse({ ...resto, cerrarTarea });
+      const tarea = dto.tareaId
+        ? await lote.prisma.tarea.findUnique({ where: { id: dto.tareaId }, select: { descripcion: true, fechaInicio: true } })
+        : null;
+      const valores = dto.resultados.map(
+        (x) => `${codigos.get(x.parametroId) ?? x.parametroId} ${x.estadoDato === "MEDIDO" ? x.valor : x.estadoDato.toLowerCase()}`,
+      );
+      const usados = dto.insumosUsados ?? [];
+      const insumos = new Map(
+        (usados.length
+          ? await lote.prisma.insumo.findMany({
+              where: { id: { in: usados.map((i) => i.insumoId) } },
+              select: { id: true, nombre: true, unidad: true },
+            })
+          : []
+        ).map((i) => [i.id, i]),
+      );
+      const quimicos = usados
+        .map((i) => `${i.cantidad} ${insumos.get(i.insumoId)?.unidad ?? ""} de ${insumos.get(i.insumoId)?.nombre ?? i.insumoId}`.replace("  ", " "))
+        .join(", ");
+      return {
+        id: r.medicion.id,
+        conjuntoId: p.conjuntoId,
+        descripcion: `Registrar después la toma de ${p.texto}${tarea ? ` de la tarea ${dto.tareaId} "${tarea.descripcion}" (${horaColombia(tarea.fechaInicio)})` : ""}, medida el ${horaColombia(dto.fechaHora)}${dto.medidaPorId ? " por la persona indicada" : ""}: ${valores.join(", ")}${dto.operacion ? ", con bitácora del día" : ""}${r.tareaCerrada ? "; cierra la tarea como completada" : ""}${quimicos ? ` y descuenta del inventario ${quimicos}` : ""}. Quedan ${r.alertasAbiertas?.length ?? 0} alerta(s) abierta(s).`,
+      };
+    },
+  },
   anular_medicion: {
     titulo: "Anular medición",
     permisos: ["piscinas.gestionar", "piscinas.verificar"],
@@ -430,6 +603,25 @@ const ACCIONES_OPERACION: CatalogoAcciones = {
       const p = await etiquetaPorTabla(lote.prisma, lote.actor.empresaId, "medicionPiscina", d.medicionId);
       await servicios(lote).motor.anularMedicion(lote.actor, d.medicionId, d.motivo);
       return { id: d.medicionId, conjuntoId: p.conjuntoId, descripcion: `Anular la medición ${d.medicionId} de ${p.texto}.` };
+    },
+  },
+  corregir_medicion: {
+    titulo: "Corregir medición",
+    permisos: ["piscinas.gestionar", "piscinas.verificar"],
+    sensible: () => true,
+    ejecutar: async (lote, d) => {
+      const { medicionId, ...resto } = d;
+      const dto = CorregirMedicionDTO.parse(resto);
+      const p = await etiquetaPorTabla(lote.prisma, lote.actor.empresaId, "medicionPiscina", medicionId);
+      const codigos = await codigosDeParametros(lote.prisma, lote.actor.empresaId, dto.resultados.map((r) => r.parametroId));
+      const r = await servicios(lote).motor.corregirMedicion(lote.actor, medicionId, dto);
+      if (r.duplicada) throw errorAplicacion(409, `La medición ${medicionId} ya se había corregido.`, "SIN_CAMBIO");
+      const valores = dto.resultados.map((x) => `${codigos.get(x.parametroId) ?? x.parametroId} ${x.estadoDato === "MEDIDO" ? x.valor : x.estadoDato.toLowerCase()}`);
+      return {
+        id: r.medicion.id,
+        conjuntoId: p.conjuntoId,
+        descripcion: `Corregir la medición ${medicionId} de ${p.texto}: queda anulada y se registra otra con su misma fecha: ${valores.join(", ")}.`,
+      };
     },
   },
   recalcular_alerta: {
@@ -568,6 +760,7 @@ export const CONSULTAS_PISCINAS = [
   "indicadores",
   "piscinas",
   "piscina",
+  "resumen",
   "historial",
   "formulario_medicion",
   "mediciones",
@@ -579,6 +772,9 @@ export const CONSULTAS_PISCINAS = [
   "productos",
   "necesidades_quimicos",
   "actividades_sugeridas",
+  "tomas_pendientes",
+  "lugares",
+  "conjuntos",
 ] as const;
 
 export type ConsultaPiscinas = {
@@ -599,6 +795,7 @@ const PERMISOS_CONSULTA: Record<ConsultaPiscinas["que"], string[]> = {
   indicadores: ["piscinas.ver"],
   piscinas: ["piscinas.ver"],
   piscina: ["piscinas.ver"],
+  resumen: ["piscinas.ver"],
   historial: ["piscinas.ver"],
   formulario_medicion: ["piscinas.medir"],
   mediciones: ["piscinas.ver"],
@@ -610,7 +807,13 @@ const PERMISOS_CONSULTA: Record<ConsultaPiscinas["que"], string[]> = {
   productos: ["piscinas.ver"],
   necesidades_quimicos: ["piscinas.ver"],
   actividades_sugeridas: ["piscinas.ver"],
+  tomas_pendientes: ["piscinas.medir"],
+  lugares: ["piscinas.gestionar"],
+  conjuntos: ["piscinas.ver"],
 };
+
+/** Piscinas por formulario en las tomas pendientes (para no repetir el formulario por tarea). */
+const MAX_FORMULARIOS_TOMAS = 40;
 
 /** Cómo se configura y opera el módulo, con lo que le falta a esta empresa. */
 async function guiaPiscinas(prisma: PrismaClient, ctx: ContextoAccion) {
@@ -664,14 +867,16 @@ async function guiaPiscinas(prisma: PrismaClient, ctx: ContextoAccion) {
     pendientes,
     flujo: [
       "1. Catálogo químico (previsualizar_configuracion_piscinas): parámetros del agua → un rango por parámetro (nueva_version_rango, con fuente) → fichas de productos (crear_producto, con insumo existente o insumoNuevo) → validar_producto → incompatibilidades → fórmulas de dosificación por producto y parámetro (crear_formula, con fuente) → validar_formula.",
-      "2. Piscinas (misma herramienta): crear_piscina en un conjunto (medidas; el servidor estima el volumen) → confirmar_volumen → configurar_parametros (qué medir y cada cuántas horas) → crear_preventivas (consulta actividades_sugeridas) → trabajadores por referencia op_/sup_ de listar_personal.",
-      "3. Operación (previsualizar_operacion_piscinas): registrar_medicion → el sistema abre alertas y propone tratamientos → aprobar_tratamiento (crea la tarea y reserva el químico) → el operario aplica → verificar_tratamiento; cambiar_estado restringe o reabre; registrar_laboratorio y revisar_laboratorio; solicitar_quimicos con necesidades_quimicos.",
+      "2. Piscinas (misma herramienta): crear_piscina en un conjunto y en su lugar (que=\"lugares\": elementoId del área que es la piscina, o lugar por nombres; cada piscina o jacuzzi por separado; que=\"conjuntos\" muestra los que tienen el servicio y ninguna piscina) con sus medidas (el servidor estima el volumen) → confirmar_volumen → configurar_parametros (qué medir y cada cuántas horas) → crear_preventivas (consulta actividades_sugeridas) → trabajadores por referencia op_/sup_ de listar_personal.",
+      "3. Toma de parámetros en las tareas: la actividad de la piscina con requiereTomaParametros=true (crear_preventivas, o el check en la app) pide al cerrarla los parámetros de cada piscina de su lugar y la bitácora del día (Res. 234 de 2026, art. 16). Lo que quedó sin tomar sale en que=\"tomas_pendientes\" y se completa con registrar_toma_parametros (queda como registrada después).",
+      "4. Operación (previsualizar_operacion_piscinas): registrar_medicion → el sistema abre alertas y propone tratamientos → aprobar_tratamiento (crea la tarea y reserva el químico) → el operario aplica → verificar_tratamiento; cambiar_estado restringe o reabre; registrar_laboratorio y revisar_laboratorio; solicitar_quimicos con necesidades_quimicos.",
     ],
     reglas: [
       "Nunca inventes rangos, dosis, fórmulas, tiempos de espera ni concentraciones: pídeselos al gerente (ficha técnica, hoja de seguridad, norma o protocolo) y ponlos como fuente.",
       "Necesitan aprobación en ControlApp: rangos, validar productos y fórmulas, confirmar volumen, mediciones y su anulación, aprobar y verificar tratamientos, descartar alertas, reabrir una piscina (HABILITADA) y conceptos FAVORABLE de laboratorio.",
       "En un mismo lote usa alias: \"alias\": \"ph\" en crear_parametro y luego \"parametroId\": \"@ph\".",
-      "Fotos de mediciones, informes PDF y soportes de laboratorio se manejan en ControlApp.",
+      "Nunca inventes valores de una toma: vienen de la planilla, la foto del registro o lo que diga el gerente; lo que no se midió va como NO_MEDIDO con su motivo.",
+      "Fotos de mediciones, informes PDF, el libro de registro y el cartel del mes se manejan en ControlApp.",
     ],
   };
 }
@@ -697,6 +902,8 @@ export async function consultarPiscinas(prisma: PrismaClient, ctx: ContextoAccio
       return new PiscinaService(prisma).listar(actor, { conjuntoId: q.conjuntoId, incluirInactivas: q.incluirInactivas });
     case "piscina":
       return new PiscinaService(prisma).obtener(actor, requierePiscina());
+    case "resumen":
+      return new ResumenPiscinaService(prisma).resumen(actor, requierePiscina());
     case "historial":
       return new PiscinaService(prisma).historial(actor, requierePiscina());
     case "formulario_medicion":
@@ -723,5 +930,44 @@ export async function consultarPiscinas(prisma: PrismaClient, ctx: ContextoAccio
       return new PanelPiscinasService(prisma).necesidadesQuimicos(actor);
     case "actividades_sugeridas":
       return ACTIVIDADES_PREVENTIVAS_SUGERIDAS;
+    case "conjuntos":
+      return new PiscinaService(prisma).resumenConjuntos(actor);
+    case "lugares": {
+      if (!q.conjuntoId) throw errorAplicacion(400, "Para \"lugares\" indica conjuntoId.", "VALIDACION");
+      return new PiscinaService(prisma).lugaresConjunto(actor, q.conjuntoId);
+    }
+    case "tomas_pendientes": {
+      const r = await new TomaParametrosService(prisma).tomasPendientes(actor, {
+        conjuntoId: q.conjuntoId,
+        piscinaId: q.piscinaId,
+        desde: q.desde,
+        hasta: q.hasta,
+      });
+      // Qué se mide en cada piscina, una sola vez (el formulario de la app).
+      const ids = [...new Set(r.pendientes.flatMap((t) => (t.piscinasFaltantes as Array<{ id: number }>).map((x) => x.id)))];
+      const motor = new MotorPiscinasService(prisma);
+      const parametrosPorPiscina: Array<Record<string, unknown>> = [];
+      for (const id of ids.slice(0, MAX_FORMULARIOS_TOMAS)) {
+        const f = await motor.formularioMedicion(actor, id);
+        parametrosPorPiscina.push({
+          piscinaId: id,
+          piscina: f.piscina.nombre,
+          parametros: f.parametros.map((x) => ({
+            parametroId: x.id,
+            codigo: x.codigo,
+            nombre: x.nombre,
+            unidad: x.unidad,
+            obligatorio: x.obligatorio,
+            rango: x.rango,
+          })),
+        });
+      }
+      return {
+        ...r,
+        parametrosPorPiscina,
+        comoCompletar:
+          "Por cada tarea y piscina faltante: registrar_toma_parametros (previsualizar_operacion_piscinas) con tareaId, piscinaId, fechaHora en que se midió de verdad (máximo 45 días atrás), medidaPorRef (op_ de operarios de la tarea o sup_), motivoTardia, resultados por parámetro (NO_MEDIDO con motivo), la bitácora del día en operacion y los químicos usados en insumosUsados si se tienen. Nunca inventes valores: pídelos al gerente (planilla, foto del registro). Si la tarea sigue abierta, se cierra como completada.",
+      };
+    }
   }
 }

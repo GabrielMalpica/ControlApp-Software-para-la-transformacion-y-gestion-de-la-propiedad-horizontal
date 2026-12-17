@@ -78,6 +78,10 @@ export const CrearTareaDTO = z
       .array(z.coerce.number().int().positive())
       .optional()
       .default([]),
+
+    // Piscinas: al cerrarla se pide la toma de parámetros (solo en un lugar
+    // que sea piscina o una zona con piscinas).
+    requiereTomaParametros: z.boolean().optional(),
   })
   .superRefine((d, ctx) => {
     // ✅ debe existir al menos uno: fechaFin o duración
@@ -154,6 +158,8 @@ export const EditarTareaDTO = z.object({
 
   operariosIds: z.array(z.string().min(1)).optional(),
   operarioId: z.string().min(1).optional(),
+
+  requiereTomaParametros: z.boolean().optional(),
 
   // Agenda de recursos: si al mover la tarea algún recurso reservado no está
   // libre, por defecto se rechaza (409 RECURSO_OCUPADO). Con true, el usuario
@@ -304,6 +310,7 @@ export const tareaPublicSelect = {
   ubicacionId: true,
   elementoId: true,
   finalizadaPorRol: true,
+  requiereTomaParametros: true,
 
   conjunto: { select: { nit: true, nombre: true } },
   ubicacion: { select: { id: true, nombre: true } },

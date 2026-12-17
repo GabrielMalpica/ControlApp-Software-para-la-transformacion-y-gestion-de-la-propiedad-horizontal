@@ -223,6 +223,7 @@ class _MisActividadesPageState extends State<MisActividadesPage> {
         observaciones: r.observaciones,
         insumosUsados: r.insumosUsados,
         evidencias: r.evidencias,
+        tomaParametros: r.tomaParametros,
       );
     } catch (e) {
       error = e;

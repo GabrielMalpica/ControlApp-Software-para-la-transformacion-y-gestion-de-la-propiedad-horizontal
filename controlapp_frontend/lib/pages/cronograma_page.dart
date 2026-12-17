@@ -1792,6 +1792,7 @@ class _CronogramaPageState extends State<CronogramaPage> {
         observaciones: res.observaciones,
         insumosUsados: res.insumosUsados,
         evidencias: res.evidencias, // ✅ aquí
+        tomaParametros: res.tomaParametros,
       );
 
       if (!mounted) return;

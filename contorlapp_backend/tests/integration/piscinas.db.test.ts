@@ -15,6 +15,8 @@ import { MotorPiscinasService } from "../../src/services/piscinas/MotorPiscinasS
 import { PiscinaService } from "../../src/services/piscinas/PiscinaService";
 import { PanelPiscinasService } from "../../src/services/piscinas/PanelPiscinasService";
 import { CostoInsumoService } from "../../src/services/insumos/CostoInsumoService";
+import { ResumenPiscinaService } from "../../src/services/piscinas/ResumenPiscinaService";
+import { CorregirMedicionDTO } from "../../src/model/Piscinas";
 import { PortalClientePiscinasService } from "../../src/services/piscinas/PortalClientePiscinasService";
 
 jest.mock("../../src/utils/archivosModulo", () => ({ subirArchivosModulo: jest.fn().mockResolvedValue([]) }));
@@ -108,6 +110,7 @@ suite("Módulo Piscinas (PostgreSQL real) — caso 69", () => {
   it("crea tres estanques independientes con su volumen calculado", async () => {
     const a = await fichas.crear(gerente, {
       conjuntoId: CONJUNTO,
+      lugar: { ubicacion: "Zonas comunes", zona: "Piscinas", area: "Piscina adultos" },
       nombre: "Piscina adultos",
       tipo: "PISCINA",
       forma: "RECTANGULAR",
@@ -116,8 +119,8 @@ suite("Módulo Piscinas (PostgreSQL real) — caso 69", () => {
       profundidadPromedioM: 1.5,
       operariosIds: [OPERARIO],
     } as never);
-    const i = await fichas.crear(gerente, { conjuntoId: CONJUNTO, nombre: "Piscina infantil", tipo: "PISCINA_INFANTIL", forma: "RECTANGULAR", largoM: 6, anchoM: 4, profundidadPromedioM: 0.5 } as never);
-    const j = await fichas.crear(gerente, { conjuntoId: CONJUNTO, nombre: "Jacuzzi", tipo: "JACUZZI", forma: "CIRCULAR", diametroM: 2.5, profundidadPromedioM: 0.9 } as never);
+    const i = await fichas.crear(gerente, { conjuntoId: CONJUNTO, lugar: { ubicacion: "Zonas comunes", zona: "Piscinas", area: "Piscina infantil" }, nombre: "Piscina infantil", tipo: "PISCINA_INFANTIL", forma: "RECTANGULAR", largoM: 6, anchoM: 4, profundidadPromedioM: 0.5 } as never);
+    const j = await fichas.crear(gerente, { conjuntoId: CONJUNTO, lugar: { ubicacion: "Zonas comunes", zona: "Piscinas", area: "Jacuzzi" }, nombre: "Jacuzzi", tipo: "JACUZZI", forma: "CIRCULAR", diametroM: 2.5, profundidadPromedioM: 0.9 } as never);
     adultos = a.piscina.id;
     infantil = i.piscina.id;
     jacuzzi = j.piscina.id;
@@ -300,6 +303,96 @@ suite("Módulo Piscinas (PostgreSQL real) — caso 69", () => {
     expect(await prisma.alertaPiscina.count({ where: { piscinaId: jacuzzi } })).toBe(0);
     const ajeno: ActorModulo = { ...operario, id: "TEST-PIS-OTRO" };
     await expect(fichas.obtener(ajeno, adultos)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("el panel de la piscina trae calidad del agua, alertas, químicos bajos y mediciones", async () => {
+    const resumenes = new ResumenPiscinaService(prisma);
+    // Piscina propia para no mezclar el estado que dejaron los casos anteriores.
+    const { piscina } = await fichas.crear(gerente, {
+      conjuntoId: CONJUNTO,
+      lugar: { ubicacion: "Zonas comunes", zona: "Piscinas", area: "Piscina panel" },
+      nombre: "Piscina panel",
+      tipo: "PISCINA",
+      forma: "RECTANGULAR",
+      largoM: 5,
+      anchoM: 5,
+      profundidadPromedioM: 1,
+    } as never);
+    await fichas.configurarParametros(gerente, piscina.id, {
+      items: [
+        { parametroId: ph, frecuenciaHoras: 24, obligatorio: true, activo: true },
+        { parametroId: alcalinidad, frecuenciaHoras: 24, obligatorio: true, activo: true },
+      ],
+    });
+    const vacio = await resumenes.resumen(gerente, piscina.id);
+    expect(vacio.semaforo).toBe("SIN_DATOS");
+    expect(vacio.ultimaMedicion).toBeNull();
+    expect(vacio.parametros.map((p) => [p.codigo, p.valor, p.rango?.minimo, p.rango?.maximo])).toEqual([
+      ["PH", null, 7.2, 7.8],
+      ["ALCALINIDAD", null, 80, 120],
+    ]);
+
+    const inventario = await prisma.inventario.findUniqueOrThrow({ where: { conjuntoId: CONJUNTO } });
+    const antes = await prisma.inventarioInsumo.findFirstOrThrow({ where: { inventarioId: inventario.id, insumoId } });
+    await prisma.inventarioInsumo.update({ where: { id: antes.id }, data: { cantidad: 3, umbralMinimo: 4 } });
+
+    const mala = await motor.registrarMedicion(gerente, {
+      piscinaId: piscina.id,
+      observaciones: "Se anotó 70 por 7,0",
+      operacion: { banistas: 12, horasBomba: 6.5 },
+      resultados: [
+        { parametroId: ph, estadoDato: "MEDIDO", valor: 70 },
+        { parametroId: alcalinidad, estadoDato: "MEDIDO", valor: 100 },
+      ],
+    } as never, [], { medidaPorId: OPERARIO });
+    const alto = await resumenes.resumen(gerente, piscina.id);
+    expect(alto.semaforo).toBe("ROJO");
+    expect(alto.parametros[0]).toMatchObject({ codigo: "PH", valor: 70, semaforo: "ROJO", lado: "ALTO" });
+    expect(alto.parametros[1]).toMatchObject({ valor: 100, semaforo: "VERDE", lado: null });
+    expect(alto.alertas).toHaveLength(1);
+    expect(alto.alertas[0]).toMatchObject({ parametro: "pH", valor: 70, maximo: 7.8, lado: "ALTO", nivel: "ROJO" });
+    expect(alto.quimicosBajos).toEqual([expect.objectContaining({ insumoId, cantidad: 3, minimo: 4, unidad: "kg" })]);
+    // El número del menú sale de aquí: debe contar los mismos químicos que el panel.
+    const delConjunto = (await fichas.resumenConjuntos(gerente)).find((c) => c.nit === CONJUNTO);
+    expect(delConjunto?.quimicosBajos).toEqual(alto.quimicosBajos);
+    expect(alto.mediciones[0]).toMatchObject({ medidaPor: "Operario prueba", semaforo: "ROJO" });
+    // El operario de la piscina no recibe existencias: no maneja el inventario.
+    await prisma.piscina.update({ where: { id: piscina.id }, data: { operarios: { connect: { id: OPERARIO } } } });
+    expect((await resumenes.resumen(operario, piscina.id)).quimicosBajos).toEqual([]);
+    expect((await fichas.resumenConjuntos(operario)).flatMap((c) => c.quimicosBajos)).toEqual([]);
+    await expect(resumenes.resumen({ ...gerente, empresaId: "OTRA" }, piscina.id)).rejects.toMatchObject({ status: 404 });
+
+    // Corregir: la original queda anulada y la nueva conserva fecha, bitácora y quién midió.
+    const dto = CorregirMedicionDTO.parse({
+      motivo: "Se digitó 70 en vez de 7,4",
+      resultados: [
+        { parametroId: ph, estadoDato: "MEDIDO", valor: 7.4 },
+        { parametroId: alcalinidad, estadoDato: "MEDIDO", valor: 100 },
+      ],
+    });
+    const corregida = await motor.corregirMedicion(gerente, mala.medicion.id, dto);
+    expect(corregida.duplicada).toBe(false);
+    const original = await prisma.medicionPiscina.findUniqueOrThrow({ where: { id: mala.medicion.id } });
+    expect(original).toMatchObject({ anulada: true, anuladaMotivo: "Corregida: Se digitó 70 en vez de 7,4" });
+    const nueva = await prisma.medicionPiscina.findUniqueOrThrow({ where: { id: corregida.medicion.id }, include: { operacion: true } });
+    expect(nueva.fechaHora).toEqual(original.fechaHora);
+    expect(nueva.medidaPorId).toBe(OPERARIO);
+    expect(nueva.observaciones).toBe("Se anotó 70 por 7,0");
+    expect(nueva.operacion).toMatchObject({ banistas: 12 });
+    const bien = await resumenes.resumen(gerente, piscina.id);
+    expect(bien.semaforo).toBe("VERDE");
+    expect(bien.alertas).toEqual([]);
+    expect(bien.mediciones).toHaveLength(1);
+    // El historial completo sí muestra la anulada.
+    expect((await resumenes.mediciones(gerente, piscina.id, {})).map((m) => m.anulada).sort()).toEqual([false, true]);
+    // Repetir el envío devuelve la misma corrección; una anulada sin corrección no se corrige.
+    expect((await motor.corregirMedicion(gerente, mala.medicion.id, dto)).medicion.id).toBe(corregida.medicion.id);
+    await motor.anularMedicion(gerente, corregida.medicion.id, "Prueba de anulación");
+    await expect(motor.corregirMedicion(gerente, corregida.medicion.id, dto)).rejects.toMatchObject({ status: 409 });
+
+    await prisma.inventarioInsumo.update({ where: { id: antes.id }, data: { cantidad: antes.cantidad, umbralMinimo: antes.umbralMinimo } });
+    await prisma.tarea.deleteMany({ where: { elementoId: piscina.elementoId } });
+    await prisma.piscina.delete({ where: { id: piscina.id } });
   });
 
   it("un laboratorio microbiológico desfavorable abre revisión técnica sin dosis", async () => {

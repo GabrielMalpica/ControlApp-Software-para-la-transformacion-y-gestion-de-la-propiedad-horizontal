@@ -31,6 +31,7 @@ import '../service/api_exception.dart';
 import '../utils/frecuencia_utils.dart';
 
 import 'package:flutter_application_1/service/app_feedback.dart';
+import 'package:flutter_application_1/widgets/piscinas/switch_toma_parametros.dart';
 
 enum SnackType { info, success, error }
 
@@ -113,6 +114,9 @@ class _CrearEditarPreventivaPageState extends State<CrearEditarPreventivaPage> {
   Usuario? _supervisorResponsable;
 
   bool _activo = true;
+
+  /// Tareas de piscina: al cerrarlas se pide la toma de parámetros.
+  bool _requiereToma = false;
 
   UbicacionConElementos? _ubicacionSeleccionada;
   Elemento? _elementoSeleccionado;
@@ -339,7 +343,9 @@ class _CrearEditarPreventivaPageState extends State<CrearEditarPreventivaPage> {
       if (!mounted) return;
       setState(() {
         _catalogoMaquinaria = lista
-          ..sort((a, b) => a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase()));
+          ..sort(
+            (a, b) => a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase()),
+          );
         _resolverTiposLegados();
       });
     } catch (e) {
@@ -538,6 +544,7 @@ class _CrearEditarPreventivaPageState extends State<CrearEditarPreventivaPage> {
       _necesidadesSeleccionadasIds
         ..clear()
         ..addAll(existente.necesidadesIds);
+      _requiereToma = existente.requiereTomaParametros;
 
       if (existente.supervisorId != null) {
         final targetCedula = existente.supervisorId!.toString();
@@ -1034,7 +1041,10 @@ class _CrearEditarPreventivaPageState extends State<CrearEditarPreventivaPage> {
         .map(
           (r) => HerramientaPlanItemRequest(
             herramientaId: r.herramientaId!,
-            cantidad: (int.tryParse(r.cantidadCtrl.text.trim()) ?? 1).clamp(1, 999),
+            cantidad: (int.tryParse(r.cantidadCtrl.text.trim()) ?? 1).clamp(
+              1,
+              999,
+            ),
             obligatorio: r.obligatorio,
           ),
         )
@@ -1078,6 +1088,7 @@ class _CrearEditarPreventivaPageState extends State<CrearEditarPreventivaPage> {
         necesidadesIds: _usaNecesidades ? _necesidadesSeleccionadasIds : null,
         supervisorId: supervisorId,
         activo: _activo,
+        requiereTomaParametros: _requiereToma,
       );
     }
 
@@ -1374,6 +1385,12 @@ class _CrearEditarPreventivaPageState extends State<CrearEditarPreventivaPage> {
                       },
                       validator: (v) =>
                           v == null ? 'Selecciona un area final' : null,
+                    ),
+                    SwitchTomaParametros(
+                      conjuntoId: widget.nit,
+                      elementoId: _elementoSeleccionado?.id,
+                      value: _requiereToma,
+                      onChanged: (v) => setState(() => _requiereToma = v),
                     ),
                   ],
                 ),
@@ -2205,7 +2222,8 @@ class _CrearEditarPreventivaPageState extends State<CrearEditarPreventivaPage> {
 
   Widget _buildMaquinariaPlanRow(int index) {
     final row = _maquinariaPlanRows[index];
-    final sinCatalogo = row.tipoCatalogoId == null &&
+    final sinCatalogo =
+        row.tipoCatalogoId == null &&
         row.tipoLegacy != null &&
         _catalogoMaquinaria.isNotEmpty;
 

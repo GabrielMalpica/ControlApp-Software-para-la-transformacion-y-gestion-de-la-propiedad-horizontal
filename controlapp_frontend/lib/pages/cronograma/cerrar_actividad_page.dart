@@ -10,8 +10,11 @@ import 'package:flutter_application_1/api/evidencias_multipart.dart'
     show maxEvidenciasCierre;
 import 'package:flutter_application_1/model/evidencia_adjunto_model.dart';
 import 'package:flutter_application_1/model/inventario_item_model.dart';
+import 'package:flutter_application_1/model/piscina_models.dart';
 import 'package:flutter_application_1/model/tarea_model.dart';
+import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/evidencia_camara_service.dart';
+import 'package:flutter_application_1/service/offline/piscinas_sin_senal.dart';
 import 'package:flutter_application_1/service/theme.dart';
 import 'package:flutter_application_1/utils/cronograma/agrupar_actividades.dart';
 import 'package:flutter_application_1/utils/cronograma/categoria_visual.dart';
@@ -23,10 +26,15 @@ import 'package:flutter_application_1/utils/uploader_preview/preview_bridge.dart
 import 'package:flutter_application_1/widgets/ayuda_ubicacion.dart';
 import 'package:flutter_application_1/widgets/cerrar_tarea_sheet.dart';
 import 'package:flutter_application_1/widgets/cronograma/cronograma_ui.dart';
+import 'package:flutter_application_1/widgets/piscinas/formulario_toma_parametros.dart';
 
 /// Cierre guiado de una actividad en tres pasos cortos:
 /// 1) ¿Pudiste hacerla? 2) Fotos, insumos y comentario (o el motivo si no se
 /// pudo) 3) Revisar y enviar.
+///
+/// Si la tarea es de piscina con el check "Requiere toma de parámetros" y se
+/// hizo, hay un paso más antes de las fotos: los parámetros de cada piscina y
+/// la bitácora del día. Sin señal se usa la copia guardada del formulario.
 ///
 /// Devuelve el mismo [CerrarTareaResult] que la hoja de cierre, así que el
 /// envío, las validaciones del servidor y la cola sin conexión no cambian.
@@ -37,11 +45,15 @@ class CerrarActividadPage extends StatefulWidget {
   /// Quien cierra (para decir "compartida con …" sin incluirse).
   final String? usuarioActualId;
 
+  /// De dónde sale el formulario de la toma de parámetros (pruebas).
+  final PiscinasSinSenal? piscinas;
+
   const CerrarActividadPage({
     super.key,
     required this.tarea,
     this.inventario = const [],
     this.usuarioActualId,
+    this.piscinas,
   });
 
   @override
@@ -53,8 +65,34 @@ class _FilaInsumo {
   final TextEditingController cantidad = TextEditingController();
 }
 
+enum _PasoCierre { pregunta, toma, detalle, revisar }
+
 class _CerrarActividadPageState extends State<CerrarActividadPage> {
   int _paso = 1;
+
+  // Toma de parámetros (tareas de piscina con el check).
+  List<CapturaTomaPiscina>? _capturasToma;
+  bool _cargandoToma = false;
+  String? _errorToma;
+  DateTime? _copiaToma;
+  bool _erroresTomaVisibles = false;
+  bool _sinToma = false;
+
+  bool get _conToma => widget.tarea.requiereTomaParametros && _laHizo == true;
+
+  List<_PasoCierre> get _pasos => [
+    _PasoCierre.pregunta,
+    if (_conToma) _PasoCierre.toma,
+    _PasoCierre.detalle,
+    _PasoCierre.revisar,
+  ];
+
+  _PasoCierre get _pasoActual =>
+      _pasos[(_paso - 1).clamp(0, _pasos.length - 1)];
+
+  /// Piscinas que todavía no tienen la toma de esta tarea.
+  List<CapturaTomaPiscina> get _capturasPendientes =>
+      (_capturasToma ?? []).where((c) => !c.formulario.yaRegistrada).toList();
   bool? _laHizo;
   bool? _usoInsumos;
   final List<EvidenciaAdjunto> _fotos = [];
@@ -82,6 +120,9 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
 
   bool get _hayCambios =>
       _laHizo != null ||
+      (_capturasToma ?? []).any(
+        (c) => c.lecturas.any((l) => !l.vacia) || !c.bitacora.vacia,
+      ) ||
       _fotos.isNotEmpty ||
       _comentario.text.trim().isNotEmpty ||
       _motivo.text.trim().isNotEmpty ||
@@ -96,6 +137,7 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
     super.initState();
     // La hora y el GPS de cada foto van en su marca de agua de auditoría.
     EvidenciaCamara.precalentarUbicacion();
+    if (widget.tarea.requiereTomaParametros) _cargarToma();
     if (kIsWeb && ClipboardImageCapture.isSupported) {
       _soltarPegado = ClipboardImageCapture.registerPasteListener(
         (archivo) async => _agregar(
@@ -114,6 +156,37 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
       f.cantidad.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _cargarToma() async {
+    setState(() {
+      _cargandoToma = true;
+      _errorToma = null;
+    });
+    try {
+      final lectura = await (widget.piscinas ?? PiscinasSinSenal.instance)
+          .formularioToma(
+            widget.tarea.id,
+            widget.tarea.piscinasToma.map((p) => p.id).toList(),
+          );
+      if (!mounted) return;
+      setState(() {
+        _capturasToma = lectura.datos.map(CapturaTomaPiscina.new).toList();
+        _copiaToma = lectura.copiaDel;
+        _sinToma = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _errorToma = AppError.messageOf(
+            e,
+            fallback: 'No se pudo cargar el formulario de la piscina.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _cargandoToma = false);
+    }
   }
 
   void _agregar(List<EvidenciaAdjunto> nuevas) {
@@ -177,7 +250,24 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
   }
 
   void _siguiente() {
-    if (_paso == 2 && _laHizo == false) {
+    if (_pasoActual == _PasoCierre.toma && !_sinToma) {
+      if (_cargandoToma) return;
+      if (_capturasToma == null) {
+        setState(() => _erroresTomaVisibles = true);
+        return;
+      }
+      final errores = erroresToma(_capturasPendientes);
+      if (errores.isNotEmpty) {
+        setState(() => _erroresTomaVisibles = true);
+        _avisar(
+          errores.length == 1
+              ? errores.first
+              : 'Faltan ${errores.length} datos de la piscina.',
+        );
+        return;
+      }
+    }
+    if (_pasoActual == _PasoCierre.detalle && _laHizo == false) {
       if (_motivo.text.trim().length < 3) {
         setState(
           () => _errorMotivo = 'Escribe el motivo con al menos una palabra.',
@@ -185,7 +275,9 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
         return;
       }
     }
-    if (_paso == 2 && _laHizo == true && _usoInsumos == true) {
+    if (_pasoActual == _PasoCierre.detalle &&
+        _laHizo == true &&
+        _usoInsumos == true) {
       final incompletas = _filas.where(
         (f) =>
             f.insumoId == null ||
@@ -222,6 +314,9 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
   void _enviar() {
     final hizo = _laHizo == true;
     final texto = hizo ? _comentario.text.trim() : _motivo.text.trim();
+    final toma = _conToma && !_sinToma
+        ? tomaParaCierre(_capturasPendientes)
+        : null;
     Navigator.of(context).pop(
       CerrarTareaResult(
         accion: hizo ? 'COMPLETADA' : 'NO_COMPLETADA',
@@ -230,6 +325,7 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
             : const [],
         observaciones: texto.isEmpty ? null : texto,
         evidencias: List.of(_fotos),
+        tomaParametros: toma,
       ),
     );
   }
@@ -297,7 +393,7 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                         children: [
-                          _Pasos(paso: _paso),
+                          _Pasos(paso: _paso, total: _pasos.length),
                           const SizedBox(height: 10),
                           Row(
                             children: [
@@ -330,8 +426,8 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
   }
 
   List<Widget> _contenido() {
-    switch (_paso) {
-      case 1:
+    switch (_pasoActual) {
+      case _PasoCierre.pregunta:
         return [
           const _Titulo('¿Pudiste hacer la actividad?'),
           const SizedBox(height: 14),
@@ -359,11 +455,86 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
             }),
           ),
         ];
-      case 2:
+      case _PasoCierre.toma:
+        return _pasoToma();
+      case _PasoCierre.detalle:
         return _laHizo == true ? _pasoHecha() : _pasoNoHecha();
-      default:
+      case _PasoCierre.revisar:
         return _pasoRevisar();
     }
+  }
+
+  List<Widget> _pasoToma() {
+    final pendientes = _capturasPendientes;
+    return [
+      const _Titulo('Parámetros de la piscina'),
+      const SizedBox(height: 6),
+      const Text(
+        'Esta actividad pide la toma de parámetros. Escribe cada resultado; si alguno no se pudo medir, márcalo y di por qué.',
+        style: TextStyle(color: AppTheme.textMuted),
+      ),
+      const SizedBox(height: 14),
+      if (_cargandoToma)
+        const Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (_capturasToma == null) ...[
+        _Aviso(
+          icono: Icons.cloud_off,
+          color: const Color(0xFFFFF4D1),
+          borde: const Color(0xFFE5C25F),
+          titulo: 'No se pudo abrir el formulario de la piscina',
+          texto:
+              '${_errorToma ?? 'Sin señal y sin copia guardada.'} Puedes reintentar o cerrar sin la toma: quedará pendiente para que el gerente la registre.',
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            FilledButton.icon(
+              onPressed: _cargarToma,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Reintentar'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => setState(() {
+                _sinToma = true;
+                _paso++;
+              }),
+              icon: const Icon(Icons.skip_next),
+              label: const Text('Seguir sin la toma'),
+            ),
+          ],
+        ),
+      ] else ...[
+        if (_copiaToma != null) ...[
+          _Aviso(
+            icono: Icons.cloud_off,
+            color: const Color(0xFFFFF4D1),
+            borde: const Color(0xFFE5C25F),
+            titulo: 'Sin señal',
+            texto: PiscinasSinSenal.avisoCopia(_copiaToma!),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (pendientes.isEmpty)
+          const _Aviso(
+            icono: Icons.task_alt,
+            color: Color(0xFFF0FAF3),
+            borde: Color(0xFF15803D),
+            titulo: 'La toma ya está registrada',
+            texto: 'Puedes seguir con las fotos y el cierre.',
+          )
+        else
+          FormularioTomaParametros(
+            capturas: pendientes,
+            mostrarErrores: _erroresTomaVisibles,
+            onCambio: () => setState(() {}),
+          ),
+      ],
+    ];
   }
 
   List<Widget> _pasoHecha() {
@@ -647,6 +818,9 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
       return 'Insumo $id';
     }
 
+    final toma = _conToma && !_sinToma
+        ? _capturasPendientes
+        : const <CapturaTomaPiscina>[];
     return [
       const _Titulo('Revisa antes de enviar'),
       const SizedBox(height: 12),
@@ -680,6 +854,15 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
                     .join('\n')
               : 'Ninguno',
         ),
+      if (_conToma)
+        _Resumen(
+          etiqueta: 'Parámetros de la piscina',
+          valor: _sinToma
+              ? 'Sin toma: queda pendiente para el gerente'
+              : toma.isEmpty
+              ? 'Ya registrada'
+              : toma.map(_resumenToma).join('\n'),
+        ),
       _Resumen(
         etiqueta: hizo ? 'Comentario' : 'Motivo',
         valor: (hizo ? _comentario.text : _motivo.text).trim().ifEmpty(
@@ -694,8 +877,26 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
     ];
   }
 
+  String _resumenToma(CapturaTomaPiscina c) {
+    if (c.sinParametros) {
+      return '${c.formulario.nombre}: sin parámetros configurados (queda pendiente)';
+    }
+    final valores = c.lecturas
+        .map(
+          (l) => l.estado == EstadoDato.medido
+              ? '${l.parametro.nombre} ${l.parametro.valorConUnidad(l.numero)}'
+              : '${l.parametro.nombre}: no medido',
+        )
+        .join(', ');
+    final bitacora = c.bitacora.resumen;
+    return bitacora.isEmpty
+        ? '${c.formulario.nombre}: $valores'
+        : '${c.formulario.nombre}: $valores\nBitácora: $bitacora';
+  }
+
   Widget _pie() {
     final botones = <Widget>[];
+    final ultimo = _pasoActual == _PasoCierre.revisar;
     if (_paso == 1) {
       botones.add(
         OutlinedButton.icon(
@@ -713,10 +914,16 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
     } else {
       botones.add(
         FilledButton.icon(
-          onPressed: _paso == 3 ? _enviar : _siguiente,
+          onPressed: ultimo ? _enviar : _siguiente,
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-          icon: Icon(_paso == 3 ? Icons.task_alt : Icons.arrow_forward),
-          label: Text(_paso == 3 ? 'Enviar cierre' : 'Siguiente: revisar'),
+          icon: Icon(ultimo ? Icons.task_alt : Icons.arrow_forward),
+          label: Text(
+            ultimo
+                ? 'Enviar cierre'
+                : _pasoActual == _PasoCierre.toma
+                ? 'Siguiente: fotos'
+                : 'Siguiente: revisar',
+          ),
         ),
       );
       botones.add(const SizedBox(height: 8));
@@ -726,8 +933,8 @@ class _CerrarActividadPageState extends State<CerrarActividadPage> {
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(50),
           ),
-          icon: Icon(_paso == 3 ? Icons.edit : Icons.arrow_back),
-          label: Text(_paso == 3 ? 'Volver y cambiar' : 'Atrás'),
+          icon: Icon(ultimo ? Icons.edit : Icons.arrow_back),
+          label: Text(ultimo ? 'Volver y cambiar' : 'Atrás'),
         ),
       );
     }
@@ -753,25 +960,26 @@ extension on String {
 
 class _Pasos extends StatelessWidget {
   final int paso;
+  final int total;
 
-  const _Pasos({required this.paso});
+  const _Pasos({required this.paso, this.total = 3});
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Paso $paso de 3',
+      label: 'Paso $paso de $total',
       excludeSemantics: true,
       child: Row(
         children: [
           Text(
-            'Paso $paso de 3',
+            'Paso $paso de $total',
             style: const TextStyle(
               fontWeight: FontWeight.w700,
               color: AppTheme.textMuted,
             ),
           ),
           const SizedBox(width: 12),
-          for (var i = 1; i <= 3; i++)
+          for (var i = 1; i <= total; i++)
             Container(
               width: 30,
               height: 6,

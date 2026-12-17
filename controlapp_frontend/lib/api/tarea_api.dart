@@ -41,6 +41,10 @@ class TareaRequest {
   /// Unidades físicas de herramienta (por código) a reservar en la agenda.
   final List<int> herramientaItemIds;
 
+  /// Tarea de piscina: al cerrarla se pide la toma de parámetros. null no lo
+  /// manda (al editar queda como está).
+  final bool? requiereTomaParametros;
+
   TareaRequest({
     required this.descripcion,
     required this.fechaInicio,
@@ -57,6 +61,7 @@ class TareaRequest {
     this.maquinariaIds = const [],
     this.herramientas = const [],
     this.herramientaItemIds = const [],
+    this.requiereTomaParametros,
   });
 
   TareaRequest copyWith({DateTime? fechaInicio, DateTime? fechaFin}) =>
@@ -76,6 +81,7 @@ class TareaRequest {
         maquinariaIds: maquinariaIds,
         herramientas: herramientas,
         herramientaItemIds: herramientaItemIds,
+        requiereTomaParametros: requiereTomaParametros,
       );
 
   Map<String, dynamic> toJson() => {
@@ -98,6 +104,8 @@ class TareaRequest {
     'maquinariaIds': maquinariaIds,
     'herramientas': herramientas,
     if (herramientaItemIds.isNotEmpty) 'herramientaItemIds': herramientaItemIds,
+    if (requiereTomaParametros != null)
+      'requiereTomaParametros': requiereTomaParametros,
   };
 }
 
@@ -290,6 +298,7 @@ class TareaApi {
     DateTime? fechaFinalizarTarea,
     List<Map<String, num>> insumosUsados = const [],
     List<EvidenciaAdjunto> evidencias = const [],
+    List<Map<String, dynamic>>? tomaParametros,
   }) async {
     final uri = Uri.parse(
       '${AppConstants.supervisorBase}/tareas/$tareaId/cerrar',
@@ -307,6 +316,10 @@ class TareaApi {
     }
     if (insumosUsados.isNotEmpty) {
       req.fields['insumosUsados'] = jsonEncode(insumosUsados);
+    }
+    // Toma de parámetros de las tareas de piscina con el check.
+    if (tomaParametros != null && tomaParametros.isNotEmpty) {
+      req.fields['tomaParametros'] = jsonEncode(tomaParametros);
     }
 
     await adjuntarEvidencias(req, evidencias);

@@ -5,17 +5,22 @@ import 'package:flutter_application_1/api/piscinas_api.dart';
 import 'package:flutter_application_1/model/piscina_models.dart';
 import 'package:flutter_application_1/pages/novedades/novedades_page.dart';
 import 'package:flutter_application_1/pages/piscinas/piscina_detalle_page.dart';
-import 'package:flutter_application_1/pages/piscinas/piscina_form_page.dart';
+import 'package:flutter_application_1/pages/piscinas/nueva_piscina_page.dart';
 import 'package:flutter_application_1/pages/piscinas/piscinas_config_page.dart';
+import 'package:flutter_application_1/pages/piscinas/tomas_pendientes_page.dart';
 import 'package:flutter_application_1/pdf/pdf_actions.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/permission_service.dart';
 import 'package:flutter_application_1/widgets/modulos/modulos_ui.dart';
+import 'package:flutter_application_1/widgets/piscinas/tarjeta_alerta.dart';
 
 /// Módulo Piscinas para dirección operativa y supervisión: panel, piscinas,
 /// alertas y tratamientos, y laboratorio (docs/piscinas.md).
 class PiscinasPage extends StatefulWidget {
-  const PiscinasPage({super.key});
+  const PiscinasPage({super.key, this.tabInicial = 0});
+
+  /// 0 panel, 1 piscinas, 2 alertas, 3 laboratorio.
+  final int tabInicial;
 
   @override
   State<PiscinasPage> createState() => _PiscinasPageState();
@@ -24,7 +29,11 @@ class PiscinasPage extends StatefulWidget {
 class _PiscinasPageState extends State<PiscinasPage>
     with SingleTickerProviderStateMixin {
   final PiscinasApi _api = PiscinasApi();
-  late final TabController _tabs = TabController(length: 4, vsync: this);
+  late final TabController _tabs = TabController(
+    length: 4,
+    vsync: this,
+    initialIndex: widget.tabInicial.clamp(0, 3),
+  );
   Map<String, dynamic> _panel = const {};
   List<PiscinaResumen> _piscinas = const [];
   List<Map<String, dynamic>> _alertas = const [];
@@ -115,8 +124,14 @@ class _PiscinasPageState extends State<PiscinasPage>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Piscinas'),
+        title: const Text('Piscinas · vista técnica'),
         actions: [
+          if (_can('piscinas.medir'))
+            IconButton(
+              tooltip: 'Tomas pendientes',
+              onPressed: () => _abrir(const TomasPendientesPage()),
+              icon: const Icon(Icons.pending_actions),
+            ),
           if (_can('piscinas.informes'))
             IconButton(
               tooltip: 'Informe interno',
@@ -152,7 +167,7 @@ class _PiscinasPageState extends State<PiscinasPage>
       ),
       floatingActionButton: _can('piscinas.gestionar')
           ? FloatingActionButton.extended(
-              onPressed: () => _abrir(const PiscinaFormPage()),
+              onPressed: () => _abrir(const NuevaPiscinaPage()),
               icon: const Icon(Icons.add),
               label: const Text('Nueva piscina'),
             )
@@ -214,7 +229,7 @@ class _PiscinasPageState extends State<PiscinasPage>
                 titulo: 'Mediciones pendientes',
                 valor: '${n('medicionesPendientes')}',
                 detalle:
-                    'en ${n('piscinasConMedicionesPendientes')} piscina(s)',
+                    'en ${cuantos(n('piscinasConMedicionesPendientes'), 'piscina', 'piscinas')}',
                 color: Colors.orange,
                 onTap: () => ir(1),
               ),
@@ -233,7 +248,11 @@ class _PiscinasPageState extends State<PiscinasPage>
               KpiTarjeta(
                 titulo: 'Correctivas pendientes',
                 valor: '${n('correctivasPendientes')}',
-                detalle: '${n('correctivasVencidas')} vencida(s)',
+                detalle: cuantos(
+                  n('correctivasVencidas'),
+                  'vencida',
+                  'vencidas',
+                ),
                 onTap: () => ir(2),
               ),
               KpiTarjeta(
@@ -420,7 +439,7 @@ class _PiscinasPageState extends State<PiscinasPage>
               title: Text('${p.nombre}${p.activo ? '' : ' (inactiva)'}'),
               subtitle: Text(
                 '${p.conjuntoNombre} · ${etiquetaEstado(p.tipo)} · ${p.volumenM3 == null ? 'sin volumen' : '${p.volumenM3} m³${p.volumenConfirmado ? '' : ' (sin confirmar)'}'}'
-                '${p.medicionesPendientes > 0 ? ' · ${p.medicionesPendientes} medición(es) pendiente(s)' : ''}',
+                '${p.medicionesPendientes > 0 ? ' · ${cuantos(p.medicionesPendientes, 'medición pendiente', 'mediciones pendientes')}' : ''}',
               ),
               trailing: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -441,8 +460,11 @@ class _PiscinasPageState extends State<PiscinasPage>
                       padding: const EdgeInsets.only(top: 4),
                       child: SemaforoChip(
                         p.alertasRojas > 0 ? 'ROJO' : 'AMARILLO',
-                        texto:
-                            '${p.alertasRojas + p.alertasAmarillas} alerta(s)',
+                        texto: cuantos(
+                          p.alertasRojas + p.alertasAmarillas,
+                          'alerta',
+                          'alertas',
+                        ),
                       ),
                     ),
                 ],
@@ -461,11 +483,16 @@ class _PiscinasPageState extends State<PiscinasPage>
     }
     return RefreshIndicator(
       onRefresh: _cargar,
-      child: ListView.builder(
+      child: ListView.separated(
         padding: const EdgeInsets.all(12),
         itemCount: _alertas.length,
-        itemBuilder: (_, i) =>
-            TarjetaAlerta(alerta: _alertas[i], api: _api, alCambiar: _cargar),
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (_, i) => TarjetaAlerta(
+          alerta: _alertas[i],
+          api: _api,
+          puede: _can,
+          alCambiar: _cargar,
+        ),
       ),
     );
   }
@@ -515,190 +542,6 @@ class _PiscinasPageState extends State<PiscinasPage>
             ),
           ),
       ],
-    );
-  }
-}
-
-/// Alerta con su tratamiento y las acciones que permite el estado.
-class TarjetaAlerta extends StatelessWidget {
-  const TarjetaAlerta({
-    super.key,
-    required this.alerta,
-    required this.api,
-    required this.alCambiar,
-  });
-
-  final Map<String, dynamic> alerta;
-  final PiscinasApi api;
-  final VoidCallback alCambiar;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = mapa(alerta['tratamiento']);
-    final estado = '${t['estadoVisible'] ?? ''}';
-    final can = PermissionService.instance.can;
-    Future<void> hacer(Future<void> Function() accion, String exito) async {
-      await ejecutarAccion(context, accion, exito: exito);
-      alCambiar();
-    }
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                SemaforoChip('${alerta['nivel']}'),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${alerta['piscina'] ?? ''} · ${alerta['conjunto'] ?? ''}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text('${alerta['mensaje']}'),
-            Text(
-              'Abierta ${formatoFecha(alerta['abiertaEn'], conHora: true)}${(alerta['escalamientos'] ?? 0) > 0 ? ' · escalada ${alerta['escalamientos']} vez/veces' : ''}',
-              style: const TextStyle(fontSize: 12),
-            ),
-            if (t.isNotEmpty) ...[
-              const Divider(),
-              Text(
-                'Tratamiento: ${etiquetaEstado(estado)}',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              if (t['producto'] != null)
-                Text(
-                  '${t['producto']}: recomendado ${t['cantidadRecomendada'] ?? '—'} · autorizado ${t['cantidadAutorizada'] ?? '—'} ${t['unidad'] ?? ''}${t['escalonado'] == true ? ' (escalonado)' : ''}',
-                ),
-              if (t['motivoRevision'] != null) Text('${t['motivoRevision']}'),
-              if (mapa(t['calculo'])['formulaTexto'] != null)
-                Text(
-                  'Cálculo: ${mapa(t['calculo'])['formulaTexto']} (fórmula v${t['formulaVersion']}, volumen ${t['volumenUsadoM3']} m³)',
-                  style: const TextStyle(fontSize: 12),
-                ),
-              for (final a
-                  in (mapa(t['calculo'])['advertencias'] as List? ?? const []))
-                Text(
-                  '⚠ $a',
-                  style: const TextStyle(color: Colors.red, fontSize: 12),
-                ),
-            ],
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                if (estado == 'PENDIENTE_APROBACION' &&
-                    can('piscinas.aprobar_tratamiento'))
-                  FilledButton(
-                    onPressed: () async {
-                      final ok = await confirmar(
-                        context,
-                        titulo: 'Autorizar tratamiento',
-                        mensaje:
-                            'Se autoriza ${t['cantidadRecomendada']} ${t['unidad'] ?? ''} de ${t['producto']} y se crea la corrección para el trabajador.',
-                        accion: 'Autorizar',
-                      );
-                      if (ok) {
-                        await hacer(
-                          () =>
-                              api.aprobarTratamiento((t['id'] as num).toInt()),
-                          'Tratamiento autorizado.',
-                        );
-                      }
-                    },
-                    child: const Text('Autorizar'),
-                  ),
-                if (estado == 'PENDIENTE_VERIFICACION' &&
-                    can('piscinas.verificar')) ...[
-                  OutlinedButton(
-                    onPressed: () async {
-                      final obs = await pedirTexto(
-                        context,
-                        titulo: 'Verificar como efectivo',
-                        etiqueta: 'Criterio técnico',
-                        minimo: 10,
-                      );
-                      if (obs != null) {
-                        await hacer(
-                          () => api.verificarTratamiento(
-                            (t['id'] as num).toInt(),
-                            efectivo: true,
-                            observacion: obs,
-                          ),
-                          'Verificado.',
-                        );
-                      }
-                    },
-                    child: const Text('Efectivo'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () async {
-                      final obs = await pedirTexto(
-                        context,
-                        titulo: 'Marcar no efectivo',
-                        etiqueta: 'Criterio técnico',
-                        minimo: 10,
-                      );
-                      if (obs != null) {
-                        await hacer(
-                          () => api.verificarTratamiento(
-                            (t['id'] as num).toInt(),
-                            efectivo: false,
-                            observacion: obs,
-                          ),
-                          'Registrado.',
-                        );
-                      }
-                    },
-                    child: const Text('No efectivo'),
-                  ),
-                ],
-                if ((estado == 'REVISION_TECNICA' ||
-                        t.isEmpty ||
-                        estado == 'CANCELADO' ||
-                        estado == 'NO_EFECTIVO') &&
-                    alerta['tipo'] == 'PARAMETRO' &&
-                    (can('piscinas.aprobar_tratamiento') ||
-                        can('piscinas.configurar')))
-                  OutlinedButton(
-                    onPressed: () => hacer(
-                      () => api.recalcularAlerta((alerta['id'] as num).toInt()),
-                      'Tratamiento recalculado.',
-                    ),
-                    child: const Text('Recalcular'),
-                  ),
-                if (can('piscinas.verificar'))
-                  TextButton(
-                    onPressed: () async {
-                      final motivo = await pedirTexto(
-                        context,
-                        titulo: 'Descartar alerta',
-                        etiqueta: 'Motivo',
-                      );
-                      if (motivo != null) {
-                        await hacer(
-                          () => api.descartarAlerta(
-                            (alerta['id'] as num).toInt(),
-                            motivo,
-                          ),
-                          'Alerta descartada.',
-                        );
-                      }
-                    },
-                    child: const Text('Descartar'),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -812,7 +655,7 @@ class _GuiaNecesidades extends StatelessWidget {
           'Productos químicos con ficha y fórmula validadas',
           fichasListas == null
               ? 'En Configuración → Productos y fórmulas: la ficha del producto (de la ficha técnica real) y su fórmula de dosis, ambas validadas.'
-              : '$fichasListas producto(s) listos. Se hacen en Configuración → Productos y fórmulas, con los datos de la ficha técnica real.',
+              : '${cuantos(fichasListas, 'producto listo', 'productos listos')}. Se hacen en Configuración → Productos y fórmulas, con los datos de la ficha técnica real.',
           listo: fichasListas == null ? null : fichasListas > 0,
           accion: 'Ir a productos y fórmulas',
           onAccion: onConfigurar,
@@ -822,7 +665,7 @@ class _GuiaNecesidades extends StatelessWidget {
           'Rangos de los parámetros',
           conRango == null
               ? 'En Configuración → Parámetros y rangos, con la normativa vigente.'
-              : '$conRango parámetro(s) con rango vigente. Sin rango, una medición no se puede evaluar.',
+              : '${cuantos(conRango, 'parámetro', 'parámetros')} con rango vigente. Sin rango, una medición no se puede evaluar.',
           listo: conRango == null ? null : conRango > 0,
           accion: 'Ir a parámetros y rangos',
           onAccion: onConfigurar,
@@ -830,7 +673,7 @@ class _GuiaNecesidades extends StatelessWidget {
         paso(
           3,
           'Piscinas con volumen confirmado',
-          '$conVolumen de ${activas.length} piscina(s) activas. Sin volumen confirmado no se calcula dosis: se confirma en la ficha de cada piscina.',
+          '$conVolumen de ${cuantos(activas.length, 'piscina activa', 'piscinas activas')}. Sin volumen confirmado no se calcula dosis: se confirma en la ficha de cada piscina.',
           listo: activas.isEmpty ? false : conVolumen > 0,
         ),
         paso(

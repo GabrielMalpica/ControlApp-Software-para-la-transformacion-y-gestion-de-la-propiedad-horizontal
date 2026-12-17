@@ -4,10 +4,16 @@ import 'package:flutter_application_1/api/empresa_api.dart';
 import 'package:flutter_application_1/api/modulos_http.dart';
 import 'package:flutter_application_1/api/piscinas_api.dart';
 import 'package:flutter_application_1/model/insumo_model.dart';
+import 'package:flutter_application_1/model/piscina_models.dart';
 import 'package:flutter_application_1/pages/comercial/costos_insumos_page.dart';
+import 'package:flutter_application_1/pages/piscinas/modulo/modulo_piscinas.dart';
+import 'package:flutter_application_1/pages/piscinas/parametro_editor_page.dart';
 import 'package:flutter_application_1/service/permission_service.dart';
 import 'package:flutter_application_1/service/app_error.dart';
 import 'package:flutter_application_1/service/app_feedback.dart';
+import 'package:flutter_application_1/service/theme.dart';
+import 'package:flutter_application_1/widgets/piscinas/formulario_toma_parametros.dart';
+import 'package:flutter_application_1/widgets/piscinas/ingreso_quimico.dart';
 import 'package:flutter_application_1/widgets/modulos/modulos_ui.dart';
 import 'package:flutter_application_1/widgets/searchable_select_field.dart';
 
@@ -61,16 +67,25 @@ class _PiscinasConfigPageState extends State<PiscinasConfigPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Dentro del módulo el título ya está arriba: solo quedan las pestañas.
+    final embebida = PiscinasEmbebida.de(context) != null;
     return DefaultTabController(
       length: 2,
       child: Scaffold(
+        backgroundColor: AppTheme.background,
         appBar: AppBar(
-          title: const Text('Configuración de piscinas'),
-          bottom: const TabBar(
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: Colors.white,
-            tabs: [
+          automaticallyImplyLeading: !embebida,
+          toolbarHeight: embebida ? 0 : null,
+          backgroundColor: embebida ? Colors.white : AppTheme.primary,
+          foregroundColor: Colors.white,
+          title: embebida ? null : const Text('Configuración de piscinas'),
+          bottom: TabBar(
+            labelColor: embebida ? AppTheme.primary : Colors.white,
+            unselectedLabelColor: embebida
+                ? AppTheme.textMuted
+                : Colors.white70,
+            indicatorColor: embebida ? AppTheme.primary : Colors.white,
+            tabs: const [
               Tab(text: 'Parámetros y rangos'),
               Tab(text: 'Productos y fórmulas'),
             ],
@@ -88,196 +103,504 @@ class _PiscinasConfigPageState extends State<PiscinasConfigPage> {
 
   Widget _vistaParametros() {
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        const Text(
-          'Los rangos deben venir de la normativa colombiana vigente y de los protocolos aprobados por CONTROL SAS.',
-          style: TextStyle(fontSize: 12),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0C4A6E).withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: const Color(0xFF0C4A6E).withValues(alpha: 0.2),
+            ),
+          ),
+          child: const Text(
+            'Crea aquí lo que se mide en las piscinas (cloro libre, pH, temperatura…) y su rango. Los rangos deben salir de la norma vigente o del protocolo de CONTROL SAS: escribe la fuente en cada uno. Cada cambio de rango queda como una versión nueva.',
+          ),
         ),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          onPressed: _nuevoParametro,
-          icon: const Icon(Icons.add),
-          label: const Text('Nuevo parámetro'),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            onPressed: _nuevoParametro,
+            icon: const Icon(Icons.add),
+            label: const Text('Nuevo parámetro'),
+          ),
         ),
-        for (final p in _parametros)
-          Card(
-            child: ExpansionTile(
-              title: Text(
-                '${p['nombre']} (${p['unidad']})${p['activo'] == false ? ' · inactivo' : ''}',
-              ),
-              subtitle: Text(
-                'Código ${p['codigo']} · ${listaMapas(p['rangosVigentes']).isEmpty ? 'sin rango vigente' : 'rango vigente'}',
-              ),
+        const SizedBox(height: 12),
+        if (_parametros.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.grey.shade300),
+            ),
+            child: const Column(
               children: [
-                for (final r in listaMapas(p['rangosVigentes']))
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      'v${r['version']}${r['tipoEstanque'] == null ? '' : ' · ${etiquetaEstado('${r['tipoEstanque']}')}'}: ${r['minimo'] ?? '—'} a ${r['maximo'] ?? '—'} · objetivo ${r['objetivo'] ?? '—'}',
-                    ),
-                    subtitle: Text(
-                      'Críticos ${r['criticoMinimo'] ?? '—'} / ${r['criticoMaximo'] ?? '—'} · Fuente: ${r['fuente']}',
-                    ),
-                  ),
-                TextButton.icon(
-                  onPressed: () => _nuevoRango(p),
-                  icon: const Icon(Icons.history_edu),
-                  label: const Text('Nueva versión del rango'),
+                Icon(Icons.science_outlined, size: 36, color: AppTheme.primary),
+                SizedBox(height: 8),
+                Text(
+                  'Aún no hay parámetros',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Empieza por el primero: solo pide el nombre y la unidad.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppTheme.textMuted),
                 ),
               ],
             ),
           ),
+        for (final p in _parametros) _tarjetaParametro(p),
       ],
     );
   }
 
-  Future<void> _nuevoParametro() async {
-    final datos = await _formulario('Nuevo parámetro', const [
-      ('codigo', 'Código (ej. CLORO_LIBRE)', false),
-      ('nombre', 'Nombre', false),
-      ('unidad', 'Unidad (ej. mg/L)', false),
-      ('decimales', 'Decimales', true),
-    ]);
-    if (datos == null) return;
-    await _hacer(
-      () => _api.crearParametro({
-        ...datos,
-        'decimales': int.tryParse('${datos['decimales'] ?? 2}') ?? 2,
-      }),
-      'Parámetro creado.',
+  Widget _tarjetaParametro(Map<String, dynamic> p) {
+    final rangos = listaMapas(p['rangosVigentes']);
+    final unidad = '${p['unidad'] ?? ''}'.trim();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: Colors.grey.shade300),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: AppTheme.primary.withValues(alpha: 0.1),
+                    child: const Icon(
+                      Icons.science_outlined,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${p['nombre']}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            PildoraToma(
+                              texto: unidad.isEmpty ? 'Sin unidad' : unidad,
+                              color: AppTheme.textMuted,
+                            ),
+                            if (p['activo'] == false)
+                              const PildoraToma(
+                                texto: 'Inactivo',
+                                color: AppTheme.red,
+                              ),
+                            if (rangos.isEmpty)
+                              const PildoraToma(
+                                texto: 'Sin rango',
+                                color: Color(0xFFB7791F),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              for (final r in rangos) ...[
+                const SizedBox(height: 12),
+                Text(
+                  r['tipoEstanque'] == null
+                      ? 'Rango (todas las piscinas) · versión ${r['version']}'
+                      : 'Rango para ${etiquetaEstado('${r['tipoEstanque']}')} · versión ${r['version']}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                BarraRangoConfig(
+                  minimo: _numero(r['minimo']),
+                  maximo: _numero(r['maximo']),
+                  criticoMinimo: _numero(r['criticoMinimo']),
+                  criticoMaximo: _numero(r['criticoMaximo']),
+                  unidad: unidad,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Fuente: ${r['fuente'] ?? '—'}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => _nuevoRango(p),
+                  icon: const Icon(Icons.tune),
+                  label: Text(
+                    rangos.isEmpty ? 'Definir rango' : 'Cambiar rango',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Future<void> _nuevoRango(Map<String, dynamic> parametro) async {
-    final datos = await _formulario('Rango de ${parametro['nombre']}', const [
-      ('minimo', 'Mínimo', true),
-      ('maximo', 'Máximo', true),
-      ('objetivo', 'Valor objetivo', true),
-      ('criticoMinimo', 'Crítico mínimo (opcional)', true),
-      ('criticoMaximo', 'Crítico máximo (opcional)', true),
-      ('fuente', 'Fuente normativa o protocolo', false),
-      ('accionesRecomendadas', 'Acciones recomendadas (opcional)', false),
-      (
-        'restriccionesUso',
-        'Restricciones de uso si es crítico (opcional)',
-        false,
+  static num? _numero(Object? v) => v == null ? null : num.tryParse('$v');
+
+  Future<void> _nuevoParametro() async {
+    final existentes = {for (final p in _parametros) '${p['codigo']}'};
+    final datos = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NuevoParametroPage(codigosExistentes: existentes),
       ),
-    ]);
+    );
     if (datos == null) return;
-    final cuerpo = <String, dynamic>{
-      for (final k in [
-        'minimo',
-        'maximo',
-        'objetivo',
-        'criticoMinimo',
-        'criticoMaximo',
-      ])
-        if ((datos[k] ?? '').toString().isNotEmpty)
-          k: num.tryParse('${datos[k]}'.replaceAll(',', '.')),
-      'fuente': datos['fuente'],
-      if ((datos['accionesRecomendadas'] ?? '').toString().isNotEmpty)
-        'accionesRecomendadas': datos['accionesRecomendadas'],
-      if ((datos['restriccionesUso'] ?? '').toString().isNotEmpty)
-        'restriccionesUso': datos['restriccionesUso'],
-    };
+    await _hacer(() => _api.crearParametro(datos), 'Parámetro creado.');
+  }
+
+  Future<void> _nuevoRango(Map<String, dynamic> parametro) async {
+    final cuerpo = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RangoParametroPage(parametro: parametro),
+      ),
+    );
+    if (cuerpo == null) return;
     await _hacer(
       () => _api.nuevoRango((parametro['id'] as num).toInt(), cuerpo),
-      'Nueva versión del rango guardada.',
+      'Rango guardado (versión nueva).',
     );
   }
 
   Widget _vistaProductos() {
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        const Text(
-          'Las fórmulas se toman de las fichas técnicas reales. Solo las validadas calculan dosis.',
-          style: TextStyle(fontSize: 12),
-        ),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          onPressed: _nuevoProducto,
-          icon: const Icon(Icons.add),
-          label: const Text('Ficha de producto químico'),
-        ),
-        if (PermissionService.instance.can('cotizaciones.costos_ver'))
-          TextButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const CostosInsumosPage(soloQuimicos: true),
-              ),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0C4A6E).withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: const Color(0xFF0C4A6E).withValues(alpha: 0.2),
             ),
-            icon: const Icon(Icons.price_change_outlined),
-            label: const Text('Costos de los productos'),
           ),
-        for (final p in _productos)
-          Card(
-            child: ExpansionTile(
-              title: Text('${p['nombre']}'),
-              subtitle: Text(
-                '${etiquetaEstado('${p['categoria']}')} · ${p['validadoEn'] == null ? 'ficha sin validar' : 'ficha validada'}',
-              ),
-              children: [
-                DatosLista([
-                  ('Principio activo', '${p['principioActivo'] ?? ''}'),
-                  ('Concentración', '${p['concentracion'] ?? ''}'),
-                  ('EPP', (p['epp'] as List? ?? const []).join(', ')),
-                  ('Restricciones', '${p['restricciones'] ?? ''}'),
-                ]),
-                for (final f in listaMapas(p['formulas']))
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      '${mapa(f['parametro'])['nombre'] ?? ''} · ${etiquetaEstado('${f['direccion']}')} · v${f['version']} · ${etiquetaEstado('${f['estado']}')}',
-                    ),
-                    subtitle: Text(
-                      '${f['dosisReferencia']} ${f['unidadDosis']} por ${f['volumenReferenciaM3']} m³ cambian ${f['cambioReferencia']} · ${f['fuente']}',
-                    ),
-                    trailing: f['estado'] == 'BORRADOR'
-                        ? TextButton(
-                            onPressed: () => _hacer(
-                              () =>
-                                  _api.validarFormula((f['id'] as num).toInt()),
-                              'Fórmula validada.',
-                            ),
-                            child: const Text('Validar'),
-                          )
-                        : f['estado'] == 'VALIDADA'
-                        ? TextButton(
-                            onPressed: () => _hacer(
-                              () =>
-                                  _api.retirarFormula((f['id'] as num).toInt()),
-                              'Fórmula retirada.',
-                            ),
-                            child: const Text('Retirar'),
-                          )
-                        : null,
+          child: const Text(
+            'Cada químico es un insumo del catálogo: lo que llega se ingresa al inventario del conjunto y lo que gastan los operarios al cerrar sus tareas sale de ahí, con la tarea y la persona. Las fórmulas se toman de las fichas técnicas reales y solo las validadas calculan dosis.',
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.icon(
+              onPressed: _nuevoProducto,
+              icon: const Icon(Icons.add),
+              label: const Text('Nueva ficha de producto'),
+            ),
+            if (PermissionService.instance.can('cotizaciones.costos_ver'))
+              TextButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CostosInsumosPage(soloQuimicos: true),
                   ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    if (p['validadoEn'] == null)
-                      OutlinedButton(
-                        onPressed: () => _hacer(
-                          () => _api.validarProducto((p['id'] as num).toInt()),
-                          'Ficha validada.',
-                        ),
-                        child: const Text('Validar ficha'),
-                      ),
-                    OutlinedButton(
-                      onPressed: () => _nuevaFormula(p),
-                      child: const Text('Nueva fórmula'),
-                    ),
-                  ],
                 ),
-                const SizedBox(height: 8),
+                icon: const Icon(Icons.price_change_outlined),
+                label: const Text('Costos de los productos'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_productos.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.grey.shade300),
+            ),
+            child: const Column(
+              children: [
+                Icon(
+                  Icons.sanitizer_outlined,
+                  size: 36,
+                  color: AppTheme.primary,
+                ),
+                SizedBox(height: 8),
+                Text(
+                  'Aún no hay productos químicos',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Crea la ficha del primero (cloro, regulador de pH…): si el insumo no existe, se agrega al catálogo.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppTheme.textMuted),
+                ),
               ],
             ),
           ),
+        for (final p in _productos) _tarjetaProducto(p),
       ],
     );
+  }
+
+  Widget _tarjetaProducto(Map<String, dynamic> p) {
+    final validada = p['validadoEn'] != null;
+    final unidad = '${p['unidadInventario'] ?? ''}';
+    final formulas = listaMapas(p['formulas']);
+    // Sin la clave (rol sin acceso al inventario de todos) no se muestra.
+    final existencias = p.containsKey('existencias')
+        ? listaMapas(p['existencias'])
+        : null;
+    final colorFicha = validada
+        ? const Color(0xFF2E7D32)
+        : const Color(0xFFB7791F);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: Colors.grey.shade300),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: AppTheme.primary.withValues(alpha: 0.1),
+                    child: const Icon(
+                      Icons.sanitizer_outlined,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${p['nombre']}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                        Text(
+                          '${etiquetaEstado('${p['categoria']}')} · se maneja en $unidad',
+                          style: const TextStyle(color: AppTheme.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _pildora(
+                    validada ? 'Ficha validada' : 'Ficha sin validar',
+                    colorFicha,
+                  ),
+                ],
+              ),
+              if (existencias != null) ...[
+                const SizedBox(height: 12),
+                _inventarioProducto(p, existencias, unidad),
+              ],
+              Theme(
+                data: Theme.of(
+                  context,
+                ).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(
+                    formulas.isEmpty
+                        ? 'Ficha técnica · sin fórmulas'
+                        : 'Ficha técnica y ${formulas.length} fórmula${formulas.length == 1 ? '' : 's'}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  children: [
+                    DatosLista([
+                      ('Principio activo', '${p['principioActivo'] ?? ''}'),
+                      ('Concentración', '${p['concentracion'] ?? ''}'),
+                      ('Presentación', '${p['presentacion'] ?? ''}'),
+                      ('EPP', (p['epp'] as List? ?? const []).join(', ')),
+                      ('Restricciones', '${p['restricciones'] ?? ''}'),
+                    ]),
+                    for (final f in formulas)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${mapa(f['parametro'])['nombre'] ?? ''} · ${etiquetaEstado('${f['direccion']}')} · v${f['version']} · ${etiquetaEstado('${f['estado']}')}',
+                        ),
+                        subtitle: Text(
+                          '${f['dosisReferencia']} ${f['unidadDosis']} por ${f['volumenReferenciaM3']} m³ cambian ${f['cambioReferencia']} · ${f['fuente']}',
+                        ),
+                        trailing: f['estado'] == 'BORRADOR'
+                            ? TextButton(
+                                onPressed: () => _hacer(
+                                  () => _api.validarFormula(
+                                    (f['id'] as num).toInt(),
+                                  ),
+                                  'Fórmula validada.',
+                                ),
+                                child: const Text('Validar'),
+                              )
+                            : f['estado'] == 'VALIDADA'
+                            ? TextButton(
+                                onPressed: () => _hacer(
+                                  () => _api.retirarFormula(
+                                    (f['id'] as num).toInt(),
+                                  ),
+                                  'Fórmula retirada.',
+                                ),
+                                child: const Text('Retirar'),
+                              )
+                            : null,
+                      ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (!validada)
+                            OutlinedButton(
+                              onPressed: () => _hacer(
+                                () => _api.validarProducto(
+                                  (p['id'] as num).toInt(),
+                                ),
+                                'Ficha validada.',
+                              ),
+                              child: const Text('Validar ficha'),
+                            ),
+                          OutlinedButton(
+                            onPressed: () => _nuevaFormula(p),
+                            child: const Text('Nueva fórmula'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Cuánto hay del químico en cada conjunto y el atajo para ingresarlo.
+  Widget _inventarioProducto(
+    Map<String, dynamic> p,
+    List<Map<String, dynamic>> existencias,
+    String unidad,
+  ) {
+    String cifra(Object? v) => numeroVisible(v ?? 0);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Inventario en los conjuntos',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          if (existencias.isEmpty)
+            const Text(
+              'Aún no está en el inventario de ningún conjunto.',
+              style: TextStyle(color: AppTheme.textMuted),
+            ),
+          for (final e in existencias)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(child: Text('${e['conjunto']}')),
+                  Text(
+                    '${cifra(e['disponible'])} $unidad'
+                    '${((e['reservado'] as num?) ?? 0) > 0 ? ' libres · ${cifra(e['reservado'])} reservado' : ''}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: ((e['disponible'] as num?) ?? 0) <= 0
+                          ? const Color(0xFFC62828)
+                          : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (PermissionService.instance.can('inventario.gestionar')) ...[
+            const SizedBox(height: 6),
+            TextButton.icon(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () => _ingresarAlInventario(p),
+              icon: const Icon(Icons.move_to_inbox_outlined),
+              label: const Text('Ingresar a un conjunto'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _pildora(String texto, Color color) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: color.withValues(alpha: 0.25)),
+    ),
+    child: Text(
+      texto,
+      style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12),
+    ),
+  );
+
+  Future<void> _ingresarAlInventario(Map<String, dynamic> p) async {
+    final conjuntos = await ejecutarAccion(context, () => _api.conjuntos());
+    if (conjuntos == null || !mounted) return;
+    final listo = await ingresarQuimico(
+      context,
+      insumoId: (p['insumoId'] as num).toInt(),
+      producto: '${p['nombre']}',
+      unidad: '${p['unidadInventario'] ?? ''}',
+      conjuntos: conjuntos,
+    );
+    if (listo && mounted) _cargar();
   }
 
   Future<void> _nuevoProducto() async {
@@ -321,10 +644,10 @@ class _PiscinasConfigPageState extends State<PiscinasConfigPage> {
         builder: (ctx, set) => AlertDialog(
           title: const Text('Ficha de producto químico'),
           content: SizedBox(
-            width: 420,
+            width: 460,
             child: ListView(
               shrinkWrap: true,
-              children: [
+              children: _conEspacio([
                 if (!crearInsumo) ...[
                   SearchableSelectField<int>(
                     label: 'Insumo del catálogo',
@@ -439,7 +762,7 @@ class _PiscinasConfigPageState extends State<PiscinasConfigPage> {
                     controller: e.value,
                     decoration: InputDecoration(labelText: etiquetas[e.key]),
                   ),
-              ],
+              ]),
             ),
           ),
           actions: [
@@ -472,9 +795,7 @@ class _PiscinasConfigPageState extends State<PiscinasConfigPage> {
     );
     final datos = {for (final e in campos.entries) e.key: e.value.text.trim()};
     final nuevo = (nombreNuevo.text.trim(), unidadNueva.text.trim());
-    for (final c in [...campos.values, nombreNuevo, unidadNueva]) {
-      c.dispose();
-    }
+    liberarTrasCerrar([...campos.values, nombreNuevo, unidadNueva]);
     if (ok != true) return;
     await _hacer(() async {
       final creado = await _api.crearProducto({
@@ -600,9 +921,7 @@ class _PiscinasConfigPageState extends State<PiscinasConfigPage> {
       for (final e in campos.entries)
         e.key: e.value.text.trim().replaceAll(',', '.'),
     };
-    for (final c in campos.values) {
-      c.dispose();
-    }
+    liberarTrasCerrar(campos.values);
     if (ok != true || parametroId == null) return;
     final condicion = v['condicion']!.split(':');
     await _hacer(
@@ -631,56 +950,13 @@ class _PiscinasConfigPageState extends State<PiscinasConfigPage> {
       'Fórmula guardada en borrador: valídela para que calcule.',
     );
   }
-
-  /// Formulario simple de textos. Devuelve null si se cancela.
-  Future<Map<String, String>?> _formulario(
-    String titulo,
-    List<(String, String, bool)> campos,
-  ) async {
-    final controladores = {
-      for (final c in campos) c.$1: TextEditingController(),
-    };
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(titulo),
-        content: SizedBox(
-          width: 420,
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              for (final (clave, etiqueta, numero) in campos)
-                TextField(
-                  controller: controladores[clave],
-                  keyboardType: numero
-                      ? const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        )
-                      : null,
-                  decoration: InputDecoration(labelText: etiqueta),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-    final valores = {
-      for (final e in controladores.entries) e.key: e.value.text.trim(),
-    };
-    for (final c in controladores.values) {
-      c.dispose();
-    }
-    return ok == true ? valores : null;
-  }
 }
+
+/// Separa los campos de un formulario en un diálogo para que las etiquetas
+/// no queden montadas unas sobre otras.
+List<Widget> _conEspacio(List<Widget> hijos) => [
+  for (var i = 0; i < hijos.length; i++) ...[
+    if (i > 0) const SizedBox(height: 12),
+    hijos[i],
+  ],
+];

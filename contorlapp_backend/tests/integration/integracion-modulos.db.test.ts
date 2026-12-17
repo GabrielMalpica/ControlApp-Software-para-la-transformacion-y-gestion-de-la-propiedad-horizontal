@@ -73,8 +73,8 @@ suite("Integración Piscinas + Comercial (PostgreSQL real) — caso 71", () => {
     });
     await prisma.supervisor.create({ data: { id: SUPERVISOR, empresaId: EMPRESA } });
     const fichas = new PiscinaService(prisma);
-    piscinaId = (await fichas.crear(gerente, { conjuntoId: CONJUNTO, nombre: "Piscina principal", tipo: "PISCINA", forma: "RECTANGULAR", largoM: 20, anchoM: 8, profundidadPromedioM: 1.4, supervisorId: SUPERVISOR } as never)).piscina.id;
-    jacuzziId = (await fichas.crear(gerente, { conjuntoId: CONJUNTO, nombre: "Jacuzzi", tipo: "JACUZZI", forma: "CIRCULAR", diametroM: 2, profundidadPromedioM: 0.9 } as never)).piscina.id;
+    piscinaId = (await fichas.crear(gerente, { conjuntoId: CONJUNTO, lugar: { ubicacion: "Zonas comunes", zona: "Piscina principal" }, nombre: "Piscina principal", tipo: "PISCINA", forma: "RECTANGULAR", largoM: 20, anchoM: 8, profundidadPromedioM: 1.4, supervisorId: SUPERVISOR } as never)).piscina.id;
+    jacuzziId = (await fichas.crear(gerente, { conjuntoId: CONJUNTO, lugar: { ubicacion: "Zonas comunes", zona: "Jacuzzi" }, nombre: "Jacuzzi", tipo: "JACUZZI", forma: "CIRCULAR", diametroM: 2, profundidadPromedioM: 0.9 } as never)).piscina.id;
     const config = new ConfigComercialService(prisma);
     await config.listarLineas(gerente);
     const t = await config.crearTratamiento(gerente, { codigo: "REP", nombre: "Reparación", modoAiu: "NO_APLICA", administracionPct: 0, imprevistosPct: 0, utilidadPct: 0, baseIva: "SUBTOTAL", tarifaIvaPct: 19, activo: true } as never);

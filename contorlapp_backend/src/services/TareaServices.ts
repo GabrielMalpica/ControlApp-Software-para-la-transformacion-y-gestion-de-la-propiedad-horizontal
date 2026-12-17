@@ -37,6 +37,7 @@ import {
 import { subirEvidenciasConMarca } from "../utils/marca_agua_evidencia";
 import { AuditoriaService } from "./AuditoriaService";
 import { AccionAuditoria, EntidadAuditoria, ModuloAuditoria } from "../model/Auditoria";
+import { exigirLugarParaToma } from "./piscinas/tomaParametros";
 
 const EvidenciaDTO = z.object({ imagen: z.string().min(1) });
 
@@ -360,6 +361,7 @@ export class TareaService {
   ) {
     const dto = CrearTareaDTO.parse(payload);
     if (!dto.conjuntoId) throw recursoFueraDeEmpresa();
+    if (dto.requiereTomaParametros) await exigirLugarParaToma(prisma, dto.elementoId);
 
     const operarios = dto.operariosIds?.length
       ? dto.operariosIds.map(String)
@@ -471,6 +473,7 @@ export class TareaService {
 
       ubicacion: { connect: { id: dto.ubicacionId } },
       elemento: { connect: { id: dto.elementoId } },
+      requiereTomaParametros: dto.requiereTomaParametros === true,
     };
 
     // Conjunto (por NIT)
@@ -519,10 +522,17 @@ export class TareaService {
         fechaInicio: true,
         fechaFin: true,
         estado: true,
+        requiereTomaParametros: true,
         operarios: { select: { id: true } },
       },
     });
     if (!actual?.conjuntoId) throw recursoFueraDeEmpresa();
+    if (
+      (dto.requiereTomaParametros ?? actual.requiereTomaParametros) &&
+      (dto.requiereTomaParametros === true || (dto.elementoId != null && dto.elementoId !== actual.elementoId))
+    ) {
+      await exigirLugarParaToma(prisma, dto.elementoId ?? actual.elementoId);
+    }
 
     if (dto.conjuntoId && dto.conjuntoId !== actual.conjuntoId) {
       await exigirConjuntoDestinoEnAlcance(prisma, actor, empresaId, dto.conjuntoId);
@@ -565,6 +575,7 @@ export class TareaService {
         dto.observacionesRechazo !== undefined
           ? dto.observacionesRechazo
           : undefined,
+      requiereTomaParametros: dto.requiereTomaParametros,
     };
 
     if (dto.ubicacionId != null) {

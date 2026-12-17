@@ -18,8 +18,20 @@ const InsumoIdDTO = z.object({
   insumoId: z.number().int().positive(),
 });
 
+/** Umbral de "quedan pocas" cuando ni el conjunto ni el insumo tienen el suyo. */
+export const UMBRAL_BAJO_POR_DEFECTO = 5;
+
+/** El umbral del conjunto manda; si no tiene, el del insumo; si no, el general. */
+export function umbralBajoEfectivo(
+  delConjunto: number | null | undefined,
+  delInsumo: number | null | undefined,
+  porDefecto = UMBRAL_BAJO_POR_DEFECTO,
+): number {
+  return delConjunto ?? delInsumo ?? porDefecto;
+}
+
 const ListarBajosDTO = z.object({
-  umbral: z.coerce.number().int().min(0).default(5),
+  umbral: z.coerce.number().int().min(0).default(UMBRAL_BAJO_POR_DEFECTO),
   nombre: z.string().optional(),
   categoria: z.string().optional(),
 });
@@ -784,12 +796,7 @@ export class InventarioService {
       // Umbral efectivo:
       // inventarioInsumo.umbralMinimo ?? insumo.umbralBajo ?? umbralParam
       const umbralGlobal = (r.insumo as any).umbralBajo as number | undefined;
-      const umbralLocal = r.umbralMinimo ?? undefined;
-
-      const umbralEfectivo =
-        (typeof umbralLocal === "number" ? umbralLocal : undefined) ??
-        (typeof umbralGlobal === "number" ? umbralGlobal : undefined) ??
-        umbral;
+      const umbralEfectivo = umbralBajoEfectivo(r.umbralMinimo, umbralGlobal, umbral);
 
       const cant = decToNumber(r.cantidad);
 

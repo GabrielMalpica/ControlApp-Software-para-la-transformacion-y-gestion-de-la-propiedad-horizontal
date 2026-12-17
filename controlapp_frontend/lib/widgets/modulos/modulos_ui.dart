@@ -28,8 +28,14 @@ String formatoFecha(Object? valor, {bool conHora = false}) {
 
 /// Texto legible de un estado en mayúsculas con guiones bajos.
 String etiquetaEstado(String? estado) {
-  final texto = (estado ?? '').replaceAll('_', ' ').toLowerCase().trim();
+  final texto = (estado ?? '')
+      .replaceAll('_', ' ')
+      .toLowerCase()
+      .trim()
+      // "REDUCTOR_PH" → "Reductor pH": el pH se escribe así.
+      .replaceAll(RegExp(r'\bph\b'), 'pH');
   if (texto.isEmpty) return '—';
+  if (texto.startsWith('pH')) return texto;
   return texto[0].toUpperCase() + texto.substring(1);
 }
 
@@ -230,6 +236,24 @@ Future<T?> ejecutarAccion<T>(
   }
 }
 
+/// Cantidad con su palabra en singular o plural: "1 toma", "13 tomas".
+String cuantos(num n, String uno, String varios) =>
+    '$n ${n == 1 ? uno : varios}';
+
+/// Libera los controladores de un diálogo que ya se cerró. `showDialog`
+/// devuelve el resultado apenas empieza la animación de salida y el diálogo
+/// se sigue dibujando con sus campos unos milisegundos más: liberarlos en ese
+/// instante rompe la app ("TextEditingController was used after being
+/// disposed"). Se espera bastante más que la animación (150 ms).
+void liberarTrasCerrar(Iterable<ChangeNotifier> controladores) {
+  final lista = controladores.toList();
+  Future<void>.delayed(const Duration(milliseconds: 600), () {
+    for (final c in lista) {
+      c.dispose();
+    }
+  });
+}
+
 /// Pide un texto obligatorio (motivo, observación...). Null si se cancela.
 Future<String?> pedirTexto(
   BuildContext context, {
@@ -290,7 +314,7 @@ Future<String?> pedirTexto(
         ),
       );
     },
-  ).whenComplete(controlador.dispose);
+  ).whenComplete(() => liberarTrasCerrar([controlador]));
 }
 
 Future<bool> confirmar(

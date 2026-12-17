@@ -26,6 +26,7 @@ import fs from "fs";
 import { NotificacionService } from "./NotificacionService";
 import { elementoParentChainInclude } from "../utils/elementoHierarchy";
 import { adjuntarCategoriaCronograma } from "../utils/categoriaCronograma";
+import { anotarTomaParametros } from "./piscinas/tomaParametros";
 
 function httpError(status: number, message: string, code?: string) {
   const err = new Error(message) as Error & { status: number; code?: string };
@@ -307,7 +308,12 @@ export class OperarioService {
       },
     });
 
-    const conCategoria = await adjuntarCategoriaCronograma(this.prisma, tareas);
+    // Tareas de piscina: el check y las piscinas a medir (la app las guarda
+    // para cerrar sin señal).
+    const conCategoria = await anotarTomaParametros(
+      this.prisma,
+      await adjuntarCategoriaCronograma(this.prisma, tareas),
+    );
 
     const cerradoresIds = Array.from(
       new Set(

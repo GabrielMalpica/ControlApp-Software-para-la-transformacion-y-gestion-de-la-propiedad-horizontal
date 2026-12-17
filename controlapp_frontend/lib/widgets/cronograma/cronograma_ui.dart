@@ -98,6 +98,31 @@ class SimultaneaBadge extends StatelessWidget {
   }
 }
 
+/// Tarea de piscina con el check "Requiere toma de parámetros". [pendiente]
+/// marca que ya se cerró (o venció) sin la toma.
+class TomaParametrosBadge extends StatelessWidget {
+  final bool compacto;
+  final bool pendiente;
+
+  const TomaParametrosBadge({
+    super.key,
+    this.compacto = false,
+    this.pendiente = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _Pastilla(
+      icono: Icons.water_drop_outlined,
+      texto: pendiente ? 'Falta la toma' : 'Toma de parámetros',
+      color: pendiente ? const Color(0xFF7C2D12) : const Color(0xFF0C4A6E),
+      fondo: pendiente ? const Color(0xFFFFF7ED) : const Color(0xFFE0F2FE),
+      borde: pendiente ? const Color(0xFFF59E0B) : const Color(0xFF7DD3FC),
+      compacto: compacto,
+    );
+  }
+}
+
 class _Pastilla extends StatelessWidget {
   final IconData icono;
   final String texto;
